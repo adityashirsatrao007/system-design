@@ -5701,25 +5701,216 @@ _All the diagrams were made using [Excalidraw](https://excalidraw.com) and are a
 
 ---
 
-## FAANG Interview Preparation
+# System Design Interview Guide (FAANG)
 
-This guide covers all essential system design topics frequently asked in FAANG interviews. Use this as your comprehensive prep material.
+This section is your comprehensive FAANG interview preparation resource. It covers the interview framework, all commonly asked questions organized by difficulty, and curated resources.
 
-### Commonly Asked Questions
-- Design a URL Shortener (like bit.ly)
-- Design a Chat System (like WhatsApp)
-- Design a Social Media Feed (like Twitter)
-- Design a Video Streaming Platform (like Netflix)
-- Design a Ride-Sharing Service (like Uber)
-- Design a Rate Limiter
-- Design a Notification System
-- Design a Search Autocomplete
-- Design a Web Crawler
-- Design a Key-Value Store
+## Interview Framework
 
-### Key Resources
-- [System Design Primer (GitHub)](https://github.com/donnemartin/system-design-primer)
-- [Grokking the System Design Interview](https://www.educative.io/courses/grokking-the-system-design-interview)
-- [System Design Interview by Alex Xu](https://www.amazon.com/System-Design-Interview-insiders-Second/dp/B08CMF2CQF)
-- [High Scalability Blog](http://highscalability.com/)
-- [Martin Kleppmann's Designing Data-Intensive Applications](https://www.amazon.com/Designing-Data-Intensive-Applications-dp-1449373321/dp/1449373321)
+Use this repeatable structure for **every** system design question:
+
+### Step 1: Clarify Requirements (3-5 min)
+- Ask about **functional requirements**: What should the system do?
+- Ask about **non-functional requirements**: Scale, latency, availability, consistency
+- Clarify **scope**: What's in and what's out?
+- Estimate **scale**: Users, QPS, storage, bandwidth
+
+### Step 2: High-Level Design (10-15 min)
+- Draw the **main components** (clients, load balancers, services, databases, caches, queues)
+- Define **API contracts** (REST, GraphQL, gRPC)
+- Choose **database type** (SQL vs NoSQL) and justify
+- Identify **read vs write heavy** patterns
+
+### Step 3: Deep Dive (15-20 min)
+- Scale specific components (database sharding, caching, CDN)
+- Handle **bottlenecks** (single points of failure, hot spots)
+- Discuss **data models** and storage schemas
+- Address **consistency** vs **availability** trade-offs
+
+### Step 4: Wrap Up (3-5 min)
+- Summarize the design
+- Discuss **trade-offs** and alternatives
+- Mention **monitoring**, **deployment**, and **failure handling**
+
+---
+
+## Commonly Asked Questions by Difficulty
+
+### Beginner (L4/E3 Level)
+| Question | Key Concepts | Companies |
+|----------|-------------|-----------|
+| Design a URL Shortener | Hashing, Base62, Database, Cache, Analytics | Google, Amazon, Meta |
+| Design a Rate Limiter | Token Bucket, Sliding Window, Redis, Middleware | Amazon, Stripe, Cloudflare |
+| Design a Key-Value Store | Consistent Hashing, Replication, CAP Theorem | Amazon (DynamoDB), LinkedIn |
+| Design a Notification System | Push/SMS/Email, Message Queue, Priority, Dedup | Amazon, Apple, Meta |
+| Design a Web Crawler | BFS/DFS, URL Frontier, Politeness, Dedup | Google, Bing, Amazon |
+| Design a Search Autocomplete | Trie, Prefix Matching, Ranking, Caching | Google, Amazon, Netflix |
+| Design a Pastebin | Object Storage, Hashing, TTL, Cache | Amazon, Google |
+
+### Intermediate (L5/E4 Level)
+| Question | Key Concepts | Companies |
+|----------|-------------|-----------|
+| Design a Chat System | WebSocket, Message Queue, Presence, Storage | Meta (WhatsApp), Amazon (Chime) |
+| Design a Social Media Feed | Fan-out on Write/Read, Cache, Ranking, Graph | Meta (Facebook/X), LinkedIn |
+| Design a Photo/Video Sharing App | Object Storage, CDN, Feed, Stories, Search | Meta (Instagram), Snap |
+| Design a Video Streaming Platform | Transcoding, Adaptive Bitrate, CDN, Recommendation | Netflix, YouTube, Amazon |
+| Design a Ride-Sharing Service | Geospatial Indexing, Matching, ETA, Surge Pricing | Uber, Lyft, Grab |
+| Design a Food Delivery System | Real-time Tracking, Restaurant Matching, Routing | UberEats, DoorDash, Swiggy |
+| Design a Ticket Booking System | Inventory, Concurrency, Payment, Seat Selection | BookMyShow, Ticketmaster |
+| Design a Metrics/Monitoring System | Time-Series DB, Aggregation, Alerting, Dashboard | Datadog, Prometheus, Amazon |
+
+### Advanced (L6+/Staff Level)
+| Question | Key Concepts | Companies |
+|----------|-------------|-----------|
+| Design a Distributed Cache | Eviction, Consistency, Cache Stampede, warming | Meta (Memcached), Amazon (ElastiCache) |
+| Design a Distributed File Storage | Chunking, Dedup, Sync, Versioning, Metadata | Dropbox, Google Drive, Amazon S3 |
+| Design a Search Engine | Indexing, Ranking, Inverted Index, Crawling, ML | Google, Bing, Amazon |
+| Design a Collaborative Editor | CRDT vs OT, Real-time Sync, Conflict Resolution | Google (Docs), Figma, Notion |
+| Design a Payment System | Idempotency, Ledger, Reconciliation, PCI Compliance | Stripe, PayPal, Amazon Pay |
+| Design a Distributed Message Queue | Partitioning, Ordering, Consumer Groups, Durability | LinkedIn (Kafka), Amazon (SQS) |
+| Design a Ad Serving Platform | Real-time Bidding, ML Inference, Targeting, Billing | Google (AdSense), Meta, Amazon |
+| Design a Social Graph Service | Graph DB, Friend Recommendations, Privacy | Meta, LinkedIn, Twitter |
+| Design a Real-Time Gaming Leaderboard | Sorted Sets, Redis, Partitioning, Consistency | Amazon, Google, Epic |
+| Design a Distributed Locking Service | Leader Election, Consensus, Lease, fencing tokens | ZooKeeper, Chubby, etcd |
+| Design a Hotel/Airbnb Booking System | Calendar, Availability, Pricing, Search, Reviews | Airbnb, Booking.com, Amazon |
+| Design a Digital Wallet / UPI | Fund Transfer, Ledger, Settlement, Fraud Detection | Google Pay, PhonePe, Amazon Pay |
+| Design a Code Deployment Pipeline | Blue-Green, Canary, Feature Flags, Rollback | Amazon (CodeDeploy), Google |
+| Design an E-Commerce Platform | Catalog, Cart, Checkout, Search, Recommendations | Amazon, Shopify, eBay |
+| Design a Location-Based Service | GeoHash, S2, QuadTree, Nearby Search | Uber, Yelp, Tinder |
+| Design a Live Streaming Chat | WebSocket, Fan-out, Moderation, Emojis at Scale | YouTube Live, Twitch, Disney+ Hotstar |
+
+---
+
+## System Design Building Blocks (Reusable Patterns)
+
+Master these patterns and apply them across all questions:
+
+| Pattern | When to Use | Example |
+|---------|------------|---------|
+| **Load Balancing** | Distribute traffic across servers | Nginx, HAProxy, AWS ALB |
+| **Caching** | Reduce DB reads, improve latency | Redis, Memcached, CDN edge cache |
+| **Database Sharding** | Horizontal scaling of data | Hash-based, range-based, geo-based |
+| **Consistent Hashing** | Distribute data with minimal redistribution | DynamoDB, Cassandra, CDN |
+| **Message Queue** | Async processing, decoupling | Kafka, RabbitMQ, SQS |
+| **Pub/Sub** | Event-driven, real-time notifications | Kafka, Redis Pub/Sub, SNS |
+| **CDN** | Serve static content close to users | CloudFront, Cloudflare, Akamai |
+| **Rate Limiting** | Protect against abuse, throttle requests | Token bucket, sliding window |
+| **Circuit Breaker** | Prevent cascade failures | Hystrix, Resilience4j |
+| **API Gateway** | Single entry point, auth, routing | Kong, AWS API Gateway, Envoy |
+| **Database Replication** | Read scaling, high availability | Primary-replica, multi-master |
+| **Write-Ahead Log** | Durability, crash recovery | Kafka, PostgreSQL WAL |
+| **Bloom Filter** | Probabilistic membership testing | Web crawler dedup, cache check |
+| **GeoHash / QuadTree** | Location-based queries | Uber, Yelp, Tinder |
+| **CRDT / OT** | Collaborative editing | Google Docs, Figma |
+| **Idempotency** | Safe retries, exactly-once semantics | Payment APIs, webhooks |
+
+---
+
+## Company-Specific Interview Tips
+
+### Google / Alphabet
+- Focus on **scalability** and **distributed systems** depth
+- Expect questions on: Search, Ads, Maps, YouTube, GCS
+- They value **proper abstractions** and **clean design**
+- Common: Design a web crawler, distributed counter, Google Docs
+
+### Meta / Facebook
+- Heavy focus on **social features**: news feed, chat, stories
+- Expect questions on: Facebook, Instagram, WhatsApp, Messenger
+- They value **practical trade-offs** and **real-world constraints**
+- Common: Design Facebook news feed, Instagram stories, Messenger
+
+### Amazon
+- Focus on **distributed systems**, **databases**, and **AWS services**
+- Expect questions on: E-commerce, payments, logistics, AWS
+- They value **customer obsession** and **operational excellence**
+- Common: Design a warehouse system, recommendation engine, payment system
+
+### Apple
+- Focus on **privacy**, **security**, and **user experience**
+- Expect questions on: iCloud, Siri, App Store, Apple Pay
+- They value **attention to detail** and **system-level thinking**
+- Common: Design AirDrop, Apple Maps, iMessage
+
+### Microsoft / LinkedIn
+- Focus on **enterprise systems**, **developer tools**, and **productivity**
+- Expect questions on: Office 365, Azure, LinkedIn, GitHub
+- They value **breadth of knowledge** and **communication**
+- Common: Design a URL shortener, distributed cache, notification system
+
+### Netflix
+- Focus on **streaming**, **CDN**, **personalization**, and **microservices**
+- They value **chaos engineering** and **resilience patterns**
+- Common: Design video streaming, recommendation system, A/B testing platform
+
+### Uber / Lyft
+- Focus on **real-time systems**, **geospatial**, **matching algorithms**
+- They value **low latency** and **high throughput** under uncertainty
+- Common: Design ride matching, ETA calculation, surge pricing
+
+---
+
+## Study Plan
+
+### 2-Week Crash Course
+- **Days 1-3**: Read Chapters I-II (networking, databases fundamentals)
+- **Days 4-6**: Read Chapter III (architecture patterns, messaging)
+- **Days 7-9**: Read Chapter IV (advanced patterns, security)
+- **Days 10-12**: Read Chapter V (case studies: URL Shortener, WhatsApp, Twitter, Netflix, Uber)
+- **Days 13-14**: Practice 5 questions from the list above using the interview framework
+
+### 1-Month Deep Dive
+- **Week 1**: All fundamentals (Chapters I-II) + practice explaining each concept aloud
+- **Week 2**: Architecture patterns (Chapter III) + practice drawing diagrams
+- **Week 3**: Advanced topics (Chapter IV) + 3 case studies
+- **Week 4**: 10+ practice questions + mock interviews
+
+### 3-Month Comprehensive Prep
+- **Month 1**: Fundamentals + 5 beginner questions
+- **Month 2**: Intermediate patterns + 5 intermediate questions
+- **Month 3**: Advanced topics + 5 advanced questions + mock interviews
+
+---
+
+## Top GitHub Repos for System Design
+
+| Repository | Stars | Best For |
+|-----------|-------|----------|
+| [donnemartin/system-design-primer](https://github.com/donnemartin/system-design-primer) | 362k | Fundamentals, study plans, Anki flashcards |
+| [ByteByteGoHq/system-design-101](https://github.com/ByteByteGoHq/system-design-101) | 82k | Visual diagrams, cheat sheets |
+| [binhnguyennus/awesome-scalability](https://github.com/binhnguyennus/awesome-scalability) | 72k | Scalability deep dives, engineering blogs |
+| [karanpratapsingh/system-design](https://github.com/karanpratapsingh/system-design) | 45k | Structured course, case study walkthroughs |
+| [ashishps1/awesome-system-design-resources](https://github.com/ashishps1/awesome-system-design-resources) | 40k | Broadest catalog of design problems |
+| [systemdesign42/system-design-academy](https://github.com/systemdesign42/system-design-academy) | 27k | Real-world company case studies |
+| [checkcheckzz/system-design-interview](https://github.com/checkcheckzz/system-design-interview) | 23k | Classic question list, company blog index |
+| [InterviewReady/system-design-resources](https://github.com/InterviewReady/system-design-resources) | 18k | Curated video resources by Gaurav Sen |
+
+---
+
+## Books & Courses
+
+| Resource | Author | Best For |
+|----------|--------|----------|
+| [Designing Data-Intensive Applications](https://www.amazon.com/Designing-Data-Intensive-Applications-dp-1449373321/dp/1449373321) | Martin Kleppmann | Deep understanding of distributed systems |
+| [System Design Interview Vol 1 & 2](https://www.amazon.com/System-Design-Interview-insiders-Second/dp/B08CMF2CQF) | Alex Xu | Interview-specific patterns and examples |
+| [Grokking the System Design Interview](https://www.educative.io/courses/grokking-the-system-design-interview) | Design Gurus | Pattern-based interview prep |
+| [Web Scalability for Startup Engineers](https://www.amazon.com/Web-Scalability-Startup-Engineers-Techniques/dp/1593275994) | Artur Ejsmont | Practical scaling patterns |
+
+---
+
+## Engineering Blogs (Learn How Real Systems Scale)
+
+- [Netflix Tech Blog](https://netflixtechblog.com/)
+- [Uber Engineering](https://www.uber.com/blog/engineering/)
+- [Meta Engineering](https://engineering.fb.com/)
+- [Google Cloud Blog](https://cloud.google.com/blog)
+- [Amazon Science](https://www.amazon.science/)
+- [Twitter Engineering](https://blog.twitter.com/engineering)
+- [LinkedIn Engineering](https://engineering.linkedin.com/blog)
+- [Stripe Engineering](https://stripe.com/blog/engineering)
+- [High Scalability](http://highscalability.com/)
+- [Martin Fowler](https://martinfowler.com)
+
+---
+
+_All diagrams were made using [Excalidraw](https://excalidraw.com) and are available [here](https://github.com/adityashirsatrao007/system-design/tree/main/diagrams)._
