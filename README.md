@@ -4026,7 +4026,7 @@ To make our system more resilient we can do the following:
 
 # WhatsApp
 
-Let's design a [WhatsApp](https://whatsapp.com) like instant messaging service, similar to services like [Facebook Messenger](https://www.messenger.com), and [WeChat](https://www.wechat.com).
+Let's design a [WhatsApp](https://whatsapp.com) like instant messaging service, similar to services like [Facebook Messenger](https://www.messenger.com), and [WeChat](https://en.wikipedia.org/wiki/WeChat).
 
 ## What is WhatsApp?
 
@@ -5663,14 +5663,14 @@ It is also recommended to actively follow engineering blogs of companies putting
 
 - [Microsoft Engineering](https://engineering.microsoft.com)
 - [Google Research Blog](http://googleresearch.blogspot.com)
-- [Netflix Tech Blog](http://techblog.netflix.com)
+- [Netflix Tech Blog](https://netflix.github.io/)
 - [AWS Blog](https://aws.amazon.com/blogs/aws)
 - [Facebook Engineering](https://www.facebook.com/Engineering)
 - [Uber Engineering Blog](http://eng.uber.com)
-- [Airbnb Engineering](http://nerds.airbnb.com)
+- [Airbnb Engineering](https://medium.com/airbnb-engineering)
 - [GitHub Engineering Blog](https://github.blog/category/engineering)
 - [Intel Software Blog](https://software.intel.com/en-us/blogs)
-- [LinkedIn Engineering](http://engineering.linkedin.com/blog)
+- [LinkedIn Engineering](https://engineering.linkedin.com/)
 - [Paypal Developer Blog](https://medium.com/paypal-engineering)
 - [Twitter Engineering](https://blog.twitter.com/engineering)
 
