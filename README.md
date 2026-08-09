@@ -1,10 +1,12 @@
 # System Design
 
-A comprehensive guide to system design concepts, architecture patterns, and interview preparation for FAANG companies.
+A comprehensive, complete guide to system design concepts, architecture patterns, and interview preparation for top MNCs and FAANG companies.
 
-_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design) with additional FAANG interview prep content._
+_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 15 fully-worked case studies (20 total), an interview answering framework, a mock run-through, a question bank, and 62+ Excalidraw diagrams._
 
-> **Goal**: Master system design fundamentals and ace technical interviews at top tech companies.
+> **Goal**: Master system design fundamentals and ace technical interviews at top tech companies — from basic networking to designing systems at Google/Amazon/Netflix scale.
+
+> **How to study:** See the [How to use this course (roadmap)](#how-to-use-this-course-roadmap) right after the table of contents.
 
 # Table of contents
 
@@ -82,10 +84,60 @@ _Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpr
   - [Netflix](#netflix)
   - [Uber](#uber)
 
+- **Chapter VI (Advanced Building Blocks)**
+  - [Back-of-the-Envelope Estimation](#back-of-the-envelope-estimation)
+  - [Unique ID Generation](#unique-id-generation)
+  - [Probabilistic Data Structures (Bloom Filters)](#probabilistic-data-structures-bloom-filters)
+  - [Distributed Coordination: Consensus, Leader Election, and Distributed Locks](#distributed-coordination-consensus-leader-election-and-distributed-locks)
+  - [Data Pipelines: Batch Processing and Stream Processing](#data-pipelines-batch-processing-and-stream-processing)
+  - [Reliability Engineering and Failure Handling](#reliability-engineering-and-failure-handling)
+  - [Idempotency and Exactly-Once Semantics](#idempotency-and-exactly-once-semantics)
+  - [Multi-Region Deployment and Global Infrastructure](#multi-region-deployment-and-global-infrastructure)
+- **Chapter VII (Interview Skills & Case Studies)**
+  - [How to Answer a System Design Interview (Step-by-Step)](#how-to-answer-a-system-design-interview-step-by-step)
+  - [Case Study: Rate Limiter](#case-study-rate-limiter)
+  - [Case Study: Key-Value Store (Dynamo)](#case-study-key-value-store-dynamo)
+  - [Case Study: Notification System](#case-study-notification-system)
+  - [Case Study: Social News Feed](#case-study-social-news-feed)
+  - [Case Study: Web Crawler](#case-study-web-crawler)
+  - [Case Study: Search Autocomplete](#case-study-search-autocomplete)
+  - [Case Study: Distributed File Storage (Dropbox)](#case-study-distributed-file-storage-dropbox)
+  - [Case Study: Proximity Service (Yelp)](#case-study-proximity-service-yelp)
+  - [Case Study: Ticket Booking System](#case-study-ticket-booking-system)
+  - [Case Study: Payment and Checkout System](#case-study-payment-and-checkout-system)
+  - [Case Study: Metrics and Monitoring](#case-study-metrics-and-monitoring)
+  - [Case Study: Distributed Message Queue](#case-study-distributed-message-queue)
+  - [Case Study: Photo App (Instagram)](#case-study-photo-app-instagram)
+  - [Case Study: Search Engine](#case-study-search-engine)
+  - [Case Study: Distributed Cache](#case-study-distributed-cache)
+- **Appendix (Practice & Reference)**
+  - [Appendix: A Full Mock Interview Run-Through (URL Shortener)](#appendix-a-full-mock-interview-run-through-url-shortener)
+  - [Question Bank (Master List)](#question-bank-master-list)
+  - [Diagram Index](#diagram-index)
+
+
 - **Appendix**
 
   - [Next Steps](#next-steps)
   - [References](#references)
+
+# How to use this course (roadmap)
+
+This README is a complete, self-paced course. There is a recommended order:
+
+| Phase | What | Chapters | Outcome |
+|-------|------|----------|---------|
+| 1 | Networking & web fundamentals | IP, OSI, TCP/UDP, DNS, Load Balancing, CDN, Proxy | You can describe how a request travels to your server |
+| 2 | Databases & storage | Storage, SQL/NoSQL, Replication, Indexes, ACID/BASE, CAP, Transactions, Sharding, Consistent Hashing | You can choose and scale a datastore |
+| 3 | Architecture patterns | N-tier, Message Queues/Brokers, Pub/Sub, Microservices, EDA, Event Sourcing, CQRS, API Gateway, REST/GraphQL/gRPC, WS/SSE | You can assemble the moving parts of a distributed system |
+| 4 | Production systems | Geohash/Quadtree, Circuit Breaker, Rate Limiting, Service Discovery, SLO/SLI, DR, VMs/Containers, OAuth/SSO/TLS | You can talk reliability, security and scale |
+| 5 | Advanced building blocks | Back-of-envelope, Unique IDs, Bloom filters, Consensus/Locks, Pipelines, Reliability, Idempotency, Multi-region | You can reason about the hard parts |
+| 6 | Interview skills | System Design Interviews (framework), How-to-Answer, Mock run-through | You can perform the interview dance |
+| 7 | Case studies | 5 deep + 15 solved cases + Question Bank drills | You have pattern memory for every classic question |
+
+**Suggested pace:** 1-2 phases/week; repeat phase 7 twice — once reading, once reproducing on a whiteboard. See the FAANG Interview Guide at the end for study plans.
+
+> Tip: always open the related Excalidraw diagram while reading a chapter (see Diagram Index at the end).
 
 # What is system design?
 
@@ -5646,6 +5698,1587 @@ To make our system more resilient we can do the following:
 - Using multiple read replicas for our databases.
 - Multiple instances and replicas for our distributed cache.
 - Exactly once delivery and message ordering is challenging in a distributed system, we can use a dedicated [message broker](https://karanpratapsingh.com/courses/system-design/message-brokers) such as [Apache Kafka](https://kafka.apache.org) or [NATS](https://nats.io) to make our notification system more robust.
+
+# Back-of-the-Envelope Estimation
+
+> **Why it matters in interviews:** Interviewers want to see that you can make quick, defensible order-of-magnitude calculations instead of guessing blindly. You will do this in *every* design question, so learn the numbers by heart.
+
+A "back-of-the-envelope" estimate is a rough calculation used to sanity-check a design before building it. We estimate **traffic (QPS/requests)**, **storage**, **bandwidth**, **cache size**, and **server count**, and then we sanity-check our numbers.
+
+## The three tables you must memorize
+
+### 1. Powers of Two (byte sizes)
+
+Roughly: 2^10 = 1,024 (K), 2^20 = 1,048,576 (M), 2^30 (GB), 2^40 (TB), 2^50 (PB), 2^60 (EB).
+
+| Power | Approximate value | Bytes |
+|-------|-------------------|-------|
+| 2^10 | 1 Thousand | 1 KB |
+| 2^20 | 1 Million | 1 MB |
+| 2^30 | 1 Billion | 1 GB |
+| 2^40 | 1 Trillion | 1 TB |
+| 2^50 | 1 Quadrillion | 1 PB |
+
+### 2. Latency numbers every programmer should know (2018/2021 link)
+
+Use these to reason about bottlenecks. They are more important than most people think.
+
+| Operation | Time | Note |
+|-----------|-------|------|
+| L1 cache reference | ~1 ns | |
+| L2 cache reference | ~4 ns | |
+| Main memory (RAM) reference | ~100 ns | |
+| SSD random read | ~150 us | |
+| Read 1 MB sequentially from memory | ~250 us | |
+| Round trip within same datacenter | ~500 us | |
+| Send 1 MB over 1 Gbps network | ~10 ms | |
+| SSD sequential read | ~1 ms | |
+| Rotational disk (HDD) seek | ~10 ms | |
+| Network round trip within same region | ~1-30 ms | |
+| Network round trip cross-region / cross-continent | ~100-150 ms | |
+
+**Memory is ~1000x faster than disk — this is the entire reason we cache.**
+
+### 3. Availability numbers (9's)
+
+| Availability | Downtime / year |
+|-------------|-----------------|
+| 99% (two nines) | ~3.65 days |
+| 99.9% (three nines) | ~8.77 hours |
+| 99.99% (four nines) | ~52.6 minutes |
+| 99.999% (five nines) | ~5.26 minutes |
+| 99.9999% (six nines) | ~31.6 seconds |
+
+## The standard formula set
+
+```
+Requests per second (RPS)  = daily active users (DAU) x requests per user per day / 86400
+Peak RPS                   = RPS x peak factor (usually 2-5x)
+Read:Write ratio          = split reads vs writes (e.g., 90/10)
+Storage per day            = writes per day x avg object size
+Storage over N years       = storage per day x 365 x N   (multiply by 1.3 for replication/overhead)
+Bandwidth                  = QPS x request size (inbound + outbound separately)
+Cache size                 = Caching percentage x aggregate size of unique keys  (only of some days worth of hot data)
+Number of servers          = RPS / (throughput per server)  ; or = Peak RPS / (RPS a single box can handle)
+```
+
+## Worked example: Design Twitter-size app
+
+Assume 500M DAU (daily active users), each tweets 2 posts/day, and reads 10x more than writes.
+
+```
+DAU                           = 500 million
+Tweets per day                = 500M x 2    = 1B posts/day
+Write QPS                     = 1B / 86,400 ~= 11.5k/sec
+Peak write QPS                = 11.5k * 3   ~= 35k/sec
+Reads (10:1)                  = 115k/sec avg, ~350k peak
+Storage per tweet (+media ref)= ~1 KB text + media pointer
+New data per day              = 1B x 1 KB = 1 TB/day
+New data per year             = 1 TB * 365 * 1.5 (replication) ~= 550 TB/year
+Level caching                = 20% hot users = 100M users x 1 KB x 50 tweets cached = 5 TB
+```
+
+## Delivering half of system design is estimates — deliver them as a table
+
+Present the numbers like this (keeps you crisp and fast):
+
+| Parameter | Estimate | Basis |
+|-----------|----------|-------|
+| Active users | 500M | Given in requirements |
+| Avg write QPS | 11.5K | 1B posts/86 400s |
+| Peak write QPS | 27K | 3x avg |
+| Read QPS | 115K | 1:10 read/write |
+| Storage / day | 1TB | 1.5x for replication |
+| Cache (hot feed) | ~7 TB | 250 templates of 28 bytes |
+
+Then **write it on the board** — interviewers love a clean estimation block.
+
+## Common estimation mistakes
+
+- Forgetting time unit (QPS is per second, not per day).
+- Not multiplying peak-vs-average.
+- Not considering replication overhead on storage.
+- Mixing up MB vs TB.
+- Underestimating reads: most social apps have high read:write ratio.
+
+> **Related diagram:** `diagrams/back-of-the-envelope.excalidraw` (see the Diagram Index at the end of this course). Every case study below uses this estimation block format.
+
+# Unique ID Generation
+
+> **When used:** Distributed systems cannot rely on an auto-increment `id` in a single DB — that becomes a bottleneck and a single point of failure. Every design needs a way to mint globally-unique IDs that also carry meaning (order, shard, timestamp).
+
+## Properties a good distributed ID should have
+
+- **Unique** across the whole cluster (no coordination on the write path).
+- **Sortable / roughly time-ordered** (insertion order ~ ID order) — great for pagination keys, feeds, and B-trees.
+- **Numerical** (compact, index-friendly, easy to page).
+- **High throughput** — minted at very low latency.
+
+## Options compared
+
+| Option | Pros | Cons | Use when |
+|--------|------|------|----------|
+| Auto-increment primary key | Simple | SPOF, impossible across many DBs | Single DB demos |
+| UUID v4 (random) | Free, client-side, unique | 128-bit heavy, unsorted | No ordering needed; content-addressable things |
+| UUID v7 (time-ordered) | Time-ordered + unique | 128-bit | Most current "good default" |
+| Snowflake-style | Time + worker + sequence (64-bit) | Needs cluster coordination of worker IDs; clock issues | **The classic distributed answer** |
+| Central key service (KGS) | De-dup, strong guarantees | Extra RPC, DB table of issued keys | Legacy, precomputed keys |
+| Object storage IDs (S3-like) | Often UUID/ULID under hood | Not human friendly | Storage references |
+| ULID / KSUID / xid | Compact, sortable strings | Newer, string storage | Modern services |
+
+## Snowflake-style ID (the interview answer)
+
+64-bit layout:
+
+```
+ 0         42 bits           10 bits        12 bits
+ sign      timestamp        machine id     sequence
+```
+
+- `timestamp (41-42 bits)` — ms since epoch. Gives ordering.
+- `machine / worker id (10 bits)` — which node, e.g., 1024 nodes.
+- `sequence (12 bits)` — per-node counter; resets each ms; allows 4096 IDs per ms per node => ~4M IDs/sec aggregate.
+
+Why this is the right answer:
+- IDs are **temporally sortable** (feed/pagination).
+- **No single point of failure** (each node mints its own).
+- **No coordination on the hot path** (just a counter and the node's id).
+- Downside: **clock skew** (NTP backwards can create duplicate IDs) — mitigate with monotonically-advanced clock, gossip time, or a "last timestamp" guard that delays if clock goes backwards.
+
+Common follow-up: "How do you guarantee 1M+ IDs/sec?" — Because each server handles its own seq per ms, we get `nodes x 4096 / ms`. 100K servers isn't needed; 10k nodes x 4096 = 40M/ms.
+
+> **Related diagram:** `diagrams/unique-id.excalidraw`.
+
+<h4>One more concept often asked together</h4>
+- **ULID** = same idea but 128-bit: 48-bit timestamp + 80-bit randomness, Crockford base32, lexicographically sortable.
+- **UUID v7** = 48-bit ms timestamp + version + random; time-ordered like ULID but a real UUID.
+
+Now you can answer "How do you generate unique IDs in a distributed setting?" in one minute, before moving on to the storage layer.
+
+# Probabilistic Data Structures (Bloom Filters)
+
+> **When:** "How do you avoid processing a URL twice in a crawler?" / "How does a cache avoid hitting DB for keys that don't exist?" / "How does a CDN quickly know a snippet key isn't cached?" — all answered by a **Bloom filter**: a small, fast, probabilistic membership test that can answer **"definitely not in set"** or **"probably in set"** with no false negatives.
+
+## How it works
+
+- A bit array of size `m` and `k` hash functions.
+- **Insert(x):** set the `k` bits `h1(x), ... , hk(x)`.
+- **Lookup(x):** if any of the `k` bits is 0 -> **definitely not present**. If all `k` bits are 1 -> **probably present**.
+
+## Trade-offs
+
+- **No false negatives** (never incorrectly says "absent").
+- **Erroneous false positives** — controlled by sizing `m` and `k` (formulas below).
+- **Can't delete** a standard element; use **counting Bloom filter** (counters instead of bits) or **Cuckoo filter** if deletion needed.
+
+Approximately (for a target false-positive rate p, n elements):
+
+```
+m = -(n * ln p) / (ln 2)^2         # bits
+k = (m/n) * ln 2                    # number of hash functions
+```
+
+Example: for n = 10^9 items, p = 1% (~0.01) => m ≈ 9.6 billion bits ≈ 1.2 GB, k = 7.
+
+## The three interview uses
+
+1. **Web crawler dedup** — "have we already fetched this URL?" Avoid storing the full visited-set in memory; string once Bloom filter, on false-positive just skip (rarely, lowers worst quality slightly). Degraph to allow re-checking against a DB for false positives.
+2. **Cache-bypass / negative caching** — a service that checks "is this key in cache?" often misses for keys that never exist (threrender). Put a Bloom filter on the cache/service to answer "probably cached", saving latency; the same trick used by systems like Cassandra's bloomfilters on SSTables before disk access.
+3. **Duplicate SMS/Notification de-dup & fan-out filtering** — check a Bloom filter to skip sending the same notification twice.
+
+Complementing structures you should slot into your interview deck:
+- **HyperLogLog** — count unique items approx in ~1.5 KB for up to 10^9 distinct values (e.g., unique visits).
+- **Count-Min Sketch** — approximate frequency of items (top-N heavy hitters, for "trending" features).
+- **Frequent/DSWC** — stream summaries.
+
+## Related diagram
+`diagrams/bloom-filter.excalidraw` (see Diagram Index).
+
+# Distributed Coordination: Consensus, Leader Election, and Distributed Locks
+
+> **When:** any interview where you must pick one "primary/leader" (cron, Kafka partition leader, DB leader failover), keep a config in sync (feature flags), or prevent two processes from doing the same work (payment job, gradle lockfile). The answer frequently: "use ZooKeeper / etcd / a consensus service (Raft)."
+
+## The core problem
+
+Distributed systems need **(a) a total order of events** that everyone agrees on, **(b) one node to act as coordinator**, and **(c) mutual exclusion for shared work**. You cannot do these reliably with a normal DB heartbeat alone — network partitions make nodes unsure whether the leader is alive (the **"two generals" / split-brain** problem).
+
+## Consensus algorithms (Raft, Paxos, Zab)
+
+- Every decision (log entry, leader term = proposal) goes through a **majority quorum of nodes** (2n/2+1). A leader, guided by a term, replicates entries to a majority and commits them.
+- **Raft** is the practical, explainable one: **leader election, log replication, safety**. It's implemented in etcd, Consul, TiKV, CockroachDB; **Paxos** underpins Google Spanner/Chubby (hard to port).
+- Key consequence you cite: **"majority agreement guarantees linearizability under partitions; no system can keep strong consistency + availability at once (CAP)."**
+
+## Leader election
+
+- Nodes register ephemeral **sequential znode** in ZooKeeper; the lowermost sequence wins; ephemeral node disappears on disconnect → next in line takes over.
+- Same pattern: **etcd leases**, **Kubernetes lease API**, **Redis SETNX with TTL (Not recommended for critical elections)**.
+- Always include a **heartbeat/lease** so a dead leader yields before two leaders run.
+
+## Distributed lock vs leader election (know the difference)
+
+| | Distributed lock | Leader election |
+|---|---|---|
+| Purpose | Mutual exclusion on a resource | Exactly one instance performs a role |
+| Scope | short / per-operation | long (raft-like) |
+| Approach | Acquire/release + TTL renew | Lease + quorum election |
+| Example | Idempotent job de-dup, DB row lock | Kafka partition leaders, cron leader |
+
+**Lock gotchas for interviews:** (1) **no TTL = a dead lock**; (2) **client must renew (or lease-revocation)**; (3) mind the **fencing token** — a lock that allowed but wasn't renewed can still write later; compare a monotonically increasing token before writes ("fencing").
+
+## Suggested answer (30 seconds of speech)
+
+"A distributed lock / election service needs to survive network partitions; I'd use a consensus service (ZooKeeper/etcd, Raft under the hood). For leader election use an ephemeral or lease-based node; clients watch it; on disconnect ZK fires a callback and the next in line becomes leader. For critical mutual exclusion I shall also add fencing tokens and TTL renewal so slow clients cannot clobber newer writes."
+
+## Related diagram
+`diagrams/leader-election.excalidraw`.
+
+# Data Pipelines: Batch Processing and Stream Processing
+
+> **When:** Interviews about analytics, Search index, ML feature pipelines, dedup, joins, change-data-capture, and real-time eventing. Understand the batch-vs-stream tradeoff and the message-broker anatomy (already covered in Message Brokers chapter) because many designs hide behind it.
+
+## Batch vs Stream at a glance
+
+| | Batch | Stream |
+|---|---|---|
+| Latency | Minutes–Hours | Millis–Seconds |
+| Volume | Large fixed slices (daily/hourly) | Continuous, unbounded |
+| Examples | Spark SQL daily ETL, MapReduce | Kafka + Flink, Spark Streaming, Kinesis |
+| Use cases | Reports, warehouse loads, backfill | Real-time analytics, alerting, CDC, feature lookup |
+| Failure handling | Re-run the batch | Checkpoints + replay from offset |
+
+**Two engineering questions:**
+1. `What about exactly-once vs at-least-once?` → see Idempotency chapter.
+2. `How do you keep an index/search fresh?` → CDC: capture DB changes into Kafka (Debezium/CDC), apply to search index asynchronously.
+
+## Standard pipeline anatomy (say it from left to right)
+
+```
+Sources (app events, DB CDC, logs) -> Ingest (Kafka, Kinesis) -> Stream process (Flink/Spark, transforms, dedup)
+   -> Sinks (warehouse/DB/cache/search/hub)  +  backpressure handling between every hop
+```
+
+Health anchors while interviewing:
+- **Partitioning** = parallelism; keys deterministically routed to same partition to preserve per-key order.
+- **Offset + checkpoint** = per-consumer progress; replay on crash; beware re-processing on `at-least-once` (idempotent sinks).
+- **Dead-letter queue (DLQ)** = parking bad records; monitor it; reprocess with backfill pipeline.
+- **Exactly-once via** Kafka transactional producer/consumer + idempotent stores—or accept at-least-once with idempotency.
+- **Backpressure** — when a downstream consumer is slower than producer: bounded buffers, or scaling consumers/partitions, or trading latency (see Message Queues chapter).
+
+## Change Data Capture (CDC) — a crowd-pleaser
+
+CDC reads the DB write-ahead log (binlog/WAL) and forwards "insert/update/delete" events to Kafka. Used to:
+- Replicate into the search index (Elasticsearch), 
+- update caches without double-writes,
+- feed aggregates/metrics,
+- migrate monolith->microservices without downtime.
+
+## Related diagram
+`diagrams/pipelines.excalidraw`.
+
+# Reliability Engineering and Failure Handling
+
+> **Why interviews ask this:** The differentiators between a candidate who draws boxes and a candidate who thinks about what breaks. You are expected to discuss **failure handling** even if the interviewer didn't explicitly say so.
+
+## The failure-handling toolbox (each observable in your design)
+
+| Pattern | What it solves | How implemented |
+|---------|----------------|-----------------|
+| **Timeouts** | Slow/no-such dependency | Set per-call deadline (connect + read + total). Fail fast. |
+| **Retries with exponential backoff + jitter** | Transient faults under load | Retry 3x, backoff 100ms/200/400 + random jitter to avoid thundering herd/peroll |
+| **Circuit breaker** | Avoid hammering an unhealthy downstream | Open/closed/half-open states; fail fast, probe half-open, cooldown (see Circuit breaker chapter) |
+| **Bulkhead / isolation** | One slow pod stalls another | Separate connection pools/thread pools per dependency; degrade gracefully |
+| **Rate limiting & load shedding** | Overload protection | Token bucket / sliding window at edge + capacity reservation for peak |
+| **Health checks** | Detect dead nodes | /healthz endpoints, self-hosted probe + registry |
+| **Supervisor/restart** | Crash loop | Supervisor, k8s restartPolicy, sidecar |
+| **Graceful degradation & fallbacks** | Partial availability | Stale cache reads, soft-deactivate features, queue-buffer |
+
+## Does it "fail ~ default safe"?
+For any design, explicitly reason about what happens when the cache dies, when DB dies, when the message bus is down:
+- **Cache dies** → hit database directly with circuit breaker / cache-aside warm-up (avoid stampede!). Discuss cache stampede: high fanout that floods DB when a hot key expires. Mitigate with single-flight/locking and jittered TTLs.
+- **DB dies** → read-replicas (failover), connection pool circuit brake, graceful read-only.
+- **Bus down** → at-least-once semantics + DLQ persistence, consumers resume/ replay later.
+
+## The classic checklist to end the design
+
+1. Add **timeout + retry + circuit breaker** to every dependency call.
+2. Add **status endpoint + metrics** (health, latency histograms, error rates).
+3. **Backpressure / buffering** for write spikes.
+4. **Graceful degradation** — degrade features stepwise rather than total outage.
+5. **Disaster recovery**: RTO/RPO, multi-AZ/region (see Disaster recovery chapter) + backups.
+6. **Load testing + canary** deployments for confidence.
+
+## Related diagram
+`diagrams/circuit-breaker.excalidraw` (covered in Circuit breaker chapter).
+
+# Idempotency and Exactly-Once Semantics
+
+> **When:** Any interview about payments, notifications, writes to a message bus, dedup of events, "at-least-once vs exactly-once". The interviewer silently tests whether you know **retries are dangerous unless operations are idempotent**.
+
+## Definitions in one line each
+
+- **Idempotent operation:** executing it multiple times yields the same result as executing it once (e.g., `set balance = 0`; not `balance = balance - 5` on a duplicated debit).
+- **At-least-once**: duplicate deliveries possible (client retries/redelivery); each message processed >=1 time.
+- **Exactly-once**: processed exactly once — extremely hard; content-addr... usually implemented as **at-least-once + idempotent processing** (dedup on the consumer).
+- **At-most-once**: dropped messages acceptable; each processed <=1 time.
+
+## Got to have the "how" for each
+
+| Approach | What | Where |
+|----------|------|-------|
+| `Idempotency-Key` header / request-id | Client sends unique key; server stores mapping key→result; on retry, returns the stored result (no double debiting) | Payment/checkout APIs, webhooks |
+| DB uniqueness constraint | `INSERT ... ON CONFLICT DO NOTHING` on natural key (e.g., shipping_id, event_id) | DB writes |
+| Version / optimistic locking | Update only if `version = expectedVersion` — aborts stale writes | Counter increments, reservation |
+| FIFO + dedup in consumer | Dedup window on consumer (Redis or Bloom) keyed by event id | MQ consumers |
+| Transactional outbox pattern | DB transaction writes; a background poller publishes exactly the committed rows to the bus → db and bus stay in sync, no double-write | Microservice eventing |
+| Exactly-once stream processing | Kafka transactions (`transactional.id`) + idempotent sink; or `idempotent producer` | Flink/Kafka pipelines |
+
+## One-minute answer template
+
+> "I'll treat the pipeline as at-least-once and make the consumer side idempotent. For payments, I accept an `Idempotency-Key` in the request and store `key -> result` so retries (from network failures or client retry) return the original result instead of double-charging. Writes go through a unique-hash DB insert. For events, I'll use idempotence of the whole operation in the consumer or a transaction outbox, so duplicated delivery does not duplicate side effects."
+
+## Related pointers
+- Transactional outbox and CDC covered in Data Pipelines chapter.
+- Killer example: a **payment gate** interview — see Case Study: Payment and Checkout below.
+
+# Multi-Region Deployment and Global Infrastructure
+
+> **When:** "How would you serve users across the world?", "What do you do when a whole AWS region fails?", "Where do you put caches?"
+
+Many candidates stop at a single-region diagram. Senior answers extend to **regions, zones, edge, and failover**.
+
+## Vocabulary map
+
+- **Region** = a geographic cluster of data centers (e.g., us-east-1).
+- **AZ (Availability Zone)** — one or more data centers in a region with independent power/networking.
+- **Edge / PoP** — caches and DNS close to the user (CDN, global LB).
+- **Active-active**: both regions serve traffic.
+- **Active-passive (warm standby)**: one region primary, replica lags (RPO based on replication).
+- **Failover**: shift traffic DNS/LB-level to backup region; sets RTO.
+
+## What you must mention for a global system
+
+1. **CDN + global Anycast/LB** at the edge for static content and low-latency near users (see CDN chapter).
+2. **Multi-region data strategy**:
+   - Write where locally, replicate async to remote (global secondary, DynamoDB global tables), or
+   - Single source-of-truth (leader) region + read replicas, or
+   - Multi-master with last-writer-wins (acceptable for social content like post likes). Decide consistency per-entity: e.g., **users must be strongly consistent** (auth), **posts can be eventually consistent**.
+3. **Placement: replicate user-profile data near user; feed fan-out pulled against nearest cache tier.**
+4. **Disaster recovery**: RPO (acceptable data loss) and RTO (time to recover) drive a hot/ warm/ cold posture (DR chapter covers them).
+
+## The two-drill verbs interviewers test
+
+- **"Run it for 27 regions"**: focus on control-plane (config sync, schema migration), per-region caches, failover checks — not storing the whole planet in one Bigtable host.
+- **"One region goes down"**: DNS redirect, LB remapping, standby region promoted, data grace time (RPO), runbook/canary.
+
+## Related diagram
+`diagrams/multi-region.excalidraw`.
+
+# How to Answer a System Design Interview (Step-by-Step)
+
+> This is the playbook. The single most common reason a strong candidate loses is **not answering "broadly and deep" in order** — they jump to a solution before confirming scope. This is the exact structure interviewers grade against.
+
+## The 45-minute script (adjust for your level)
+
+**Minutes 0-5 — Understand & clarify (GET the requirements):**
+- Echo the problem back: "So you want a service where users can X with Y users?" 
+- Functional: the top 3–5 user stories. Non-functional: scale, latency, consistency, availability.
+- Ask: expected scale (users/QPS), read:write ratio, global or single region, definition of done.
+- State assumptions out loud, then write them with: "Given that, I'll design for the following scale: ..."
+
+**Minutes 5-15 — High-level design (GET to a block diagram fast):**
+- Start with a small single-node design: Client → API → [App] → [DB].
+- Then scale box-by-box: LB → stateless app → cache → DB with replicas; async where possible (queue); CDN for static.
+- Draw **boxes and arrows**; label each arrow with what flows (data vs control).
+
+**Minutes 15-30 — Deep dive (Choose 2–3 deep topics; answer trade-offs):**
+- Pick the 2-3 highest-risk parts of your system (usually storage/sharding, feed fan-out, message flow, index/placement) and go deep:
+  - "How are we partitioning? Hash vs range. Why?" 
+  - "What's the cache policy (write-through? cache-aside? write-behind)?" 
+  - "What happens when a node dies (replication, failover, circuit breaker)?"
+- For each micro-decision state **"because"** + a **counter-argument** + "in that case I'd ...".
+
+**Minutes 30-40 — Warnings and follow-ups (stress test):**
+- Cover failure: timeout/retry, cache stampede, DB down, queue down, partial write.
+- Cover peak: what happens at 10x traffic? What gets slow first?
+- Cover edge: exactly-once, idempotency, consistency per-entity.
+
+**Minutes 40-45 — Wrap up:**
+- Restate the architecture in 3 sentences, list what you'd add with more time (monitoring, DR, migrations), and ask if they'd like you to go deeper somewhere.
+
+## Checklist the interviewer scores you on (L4/L5/L6)
+
+| Skill | L4 behavioral | L5 | Staff |
+|-------|----------------|-----|-------|
+| Clarify + constraints | Yes, decent | Strongly drives scope | Sets own scope |
+| Numbers | Rough estimate | Reasonable & backed | Fine-grained + tradeoffs |
+| Trade-offs reasoned | Names some | Explains with rationale | Shows option analysis vs alternative |
+| Failure/full design | mentions | deep per component | system-wide + capacity plan, measures |
+| Communication | Answer first, then why | Structured | Leads conversation |
+
+## Communication conventions that earn points
+
+1. **Answer-first**: "I recommend a cache-aside cache in front of DB because reads are 10:1; the tradeoff is..."
+2. **One diagram grows**: Don't erase; add to the same diagram so the interviewer sees the whole system.
+3. **Ask one clarifying question back when scope is vague** — e.g., "Do you also want to support web + mobile?"
+4. **If you don't know a latency number** — say "I'll approximate; I can verify later", don't freeze.
+5. **Finish every block with "what breaks"** — shows production experience.
+
+## One worked mock (the "signal call" first-block)
+
+Problem: "Design a URL shortener." (Full solution in Chapter V.)
+
+5:00 — "I'll plan for 100M URLs/month ≈ 4M/day: write QPS ≈ 340, read QPS ≈ 27k, total ~ 100s of QPS." Then the block diagram: Client → LB → stateless shortener service → Redis check-first → PostgreSQL. "DB holds url_key (PK, base62 8 chars) → long_url + metrics; cache holds 'recently shortened' + popular redirects." Then deep dive: "Encoding = base62 of integer; we pre-generate keys (KGS service) or use Snowflake-style. Cache-aside with write-through; TTL 24h for hottest keys." Then bottlenecks: "The write path is a single primary — I'd shard by key hash, add read replicas; cleanup via TTL/expiry task."
+
+This pattern is exactly how every Case Study in the next chapter is structured.
+
+## Fatal no-nos
+
+- Jumping to a concrete DB or AWS product before knowing the requirements.
+- Never saying "distributed X" without the trade-offs.
+- Not drawing — always draw.
+- Saying "we'll just use Kubernetes/cache" without "what scale does that solve?"
+
+# Case Study: Rate Limiter
+
+## What is it?
+A service/component that caps how many requests a client can make in a window (e.g., 3 req/min for free tier, 100 req/sec for pro). Protect APIs from abuse, cost, and DDoS protection.
+
+## How to approach
+1. Clarify scope: per-user? per-IP? API keys? Client-side or server-side? Which algorithms (fixed/sliding window, token bucket)?
+2. State the two big decisions: **storage of counters** (in-memory vs distributed Redis) and **where to enforce** (gateway edge vs app).
+3. Draw the pipeline: Client → **Rate limiter (middleware)** → API. Limiter fetches counter, checks, decrements; on violation returns 429 with `Retry-After` header.
+
+## Requirements
+- (F) Limit requests per key (user/IP/API-key) per time window.
+- (F) Return `429 Too Many Requests` + `Retry-After`; allow configs to change live.
+- (N) Extremely low overhead (< 1% latency), fault-tolerant, works distributed across many limiter instances, consistent-ish counters.
+- (E) Tiered quotas per plan, alerts on abuse spikes.
+
+## Estimation
+- e.g., 1B requests/day peak, 1% counters live in Redis: QPS for limiter lookups = read+write ~ 2x the RPS (check + increment). Latency budget < 50ms added.
+
+## Data model
+- Counter key in Redis: `rate:{domain}:{user}{window}` → count + window start. Distinguish `sliding_log` (list of timestamps) vs `counter window`. Use hash/counting-same.
+
+## API design (as middleware, not a separate service)
+```http
+GET /limited-resource        (protected by middleware)
+Rate limit headers rounded: X-RateLimit-Remaining, X-RateLimit-Reset
+HTTP 429 + Retry-After: <seconds>
+```
+
+## High-level design
+```
+Client -> [Edge LB] -> [Rate Limiter (stateless, owns Redis/Lua)] -> API servers
+                                 |
+                            Redis (counters, Lua scripts atomic)
+```
+Best practice: enforce both at the gateway (crude per-IP) and in service (per-account logic), with **Redis + Lua** for atomic check-and-decrement.
+
+## Detailed design
+- **Distributed correctness:** use Lua scripts (atomic) or Redis INCR + EXPIRE; race conditions avoided by single-key atomic ops.
+- **Algorithm choice:** token bucket (smooth), sliding window (precise), fixed window (cheap but double-burst at boundary). Prefer **sliding window via Redis** — count via sorted set or two counters.
+- **Cache misses during failure:** if Redis goes down, default-open (allow) for a short TTL, and mark degraded; never fail-closed on critical path blindly. Redis cluster + replication handles scale.
+- Bonus staleness: use **`X-RateLimit-Remaining`** header rounding; punish no-limit bots by blacklisting at IP level.
+
+## Bottlenecks & follow-ups
+- "Two valid requests inside a window get zero drops even for rate < limit?" (sliding precision).
+- "What if Redis dies or times out?" → degraded mode: rate-limit wall to 80% of quota in memory locally & retry Redis in background.
+- "Distributed atomic?" → Lua single-key scripts; keep the whole counter in ONE key per user to avoid cross-shard tradeoffs.
+
+## How to say it in the interview (script)
+> "I'll put the limiter as close to the edge as possible (API gateway). The core is a distributed counter—Redis with atomic Lua. For accuracy I'll use a sliding window; for clients of different tiers, separate bucket keys. When Redis is briefly down I fail-open with a local in-memory reserve and keep the pipeline alive."
+
+## Diagram
+`diagrams/rate-limiting.excalidraw`.
+
+# Case Study: Key-Value Store (Dynamo)
+
+## What is it?
+Design a highly available, horizontally scalable key-value store (like DynamoDB/Cassandra/Riak) with `put/get`, eventual consistency, over 10k QPS, multi-node replicas.
+
+## How to approach
+This is a "storage fabric" question — the interview checks your **consistent hashing, replication, consistency/availability trade-offs, vector clock conflicts, and gossip**.
+
+1. Clarify: strong or eventual consistency? Ordered keys? TTL? ACID or KV?
+2. Recommend consistent hashing on the ring; virtual nodes for load balance.
+3. Explain quorum `N,R,W`: a `put` writes to N nodes, `get` reads from N nodes; R+W > N gives strong. 
+4. Discuss failure: hinted handoff, sloppy quorum, anti-entropy with Merkle trees, gossip membership (each node has a partial view — no central registry).
+
+## Requirements
+- (F) Key-value read/write; one or two composite key types.
+- (F) Horizontal scaling (add nodes seamlessly); must remain available during partition.
+- (N) Millisecond p99 latency; replication factor ≥ 3; must survive node/rack/region failures.
+- (E) Optional TTL and secondary indexes.
+
+## Estimation (say a plausible scale, not exact)
+- 100M keys, 10 KB average → 1.5 TB; nodes with 4 TB → ~400 nodes with replication N=3. Star topology gossip.
+
+## Data model
+- `key → value` blob, `vclock` (version vector) for conflict detection; `vector clock` entries per pair.
+- Sort key supports range scan.
+
+## API design
+```json
+PUT    /kv/{key}  {value}     → 200 (with version in header)
+GET    /kv/{key}              → 200 {value, vclock}  | 409 wrong version? (eventually ok)
+DELETE /kv/{key}
+```
+Exception: Chain-"Cluster wide": during the write use `Put` with quorum.
+
+## High-level design
+```
+Client → [Harness ring keyspace] → node responsible (consistent hash)
+       nodes replicate to R successors (with virtual nodes)
+       ring, P2P: no central config
+```
+Write path: coordinator → partition node → replicates to N-1 peers → ack R. Read path: query, merge versions, apply LWW or keep siblings, decrement, return.
+
+## Detailed design
+- **Consistent hashing with vnodes** — even distribution + minimal rehash; each physical node owns many virtual tokens; rebalancing moves only a slice.
+- **Quorum:** pick N=3 (RF), R=2, W=2 → available under one node failure; strong-read requires R+W > N.
+- **Failure:** hinted handoff (each node keeps an ephemeral hint to re-send when peer returns); read repair (lazy repair); Merkle tree anti-entropy to sync in the background.
+- **Consistency:** sloppy quorum during partition + LWW for value conflicts; for ordered keys the deterministic tiebreaker is `last-write-wins` or the client supplies its own.
+- **Split brain:** quorum + leases; prefer availability (AP) for this design.
+
+## Bottlenecks & follow-ups
+- "Read-heavy?" → add read-replica nodes and RF/ R tuning.
+- "Hot key?" → split a hot key across shards (`key#1..#N`), or rebalance vnodes.
+- "What about consistency between dc?" → global tables / cross-region replication + conflict reconciliation at client.
+
+## How to say it in the interview (script)
+> "I'll build an AP, eventually-consistent KV store on a consistent-hash ring with virtual nodes. Write = quorum W of N, read = quorum R. I use vector clocks to detect conflicts, hinted handoff + read repair + Merkle syncing for anti-entropy, and gossip for membership. A client that needs strong reads can ask R=3 momentarily."
+
+## Diagram
+`diagrams/consistent-hashing.excalidraw` + `diagrams/distributed-consensus` (see Diagram Index).
+
+# Case Study: Notification System
+
+## What is it?
+Deliver push (mobile), SMS, email, and in-app notifications to users at scale: 1M+ sends/day, dedup, privacy, rate limits, and retries.
+
+## How to approach
+1. Clarify channels: push / SMS / email / in-app? All four.
+2. Emphasize the **outbox/event model**: service → (persist event) → queue → channel workers → provider (APNs/FCM/SES/Twilio).
+3. Uncover the hard parts: dedup ("don't send twice"), ordering of dedup per user, privacy/rate limiting (user-level channel quotas), provider volatility (APNs throttles), and delivery status/re-consistency.
+
+## Requirements
+- (F) Push/email/SMS/in-app; personalized templates; schedule/deliver-at-time.
+- (F) Read receipts optional for in-app only.
+- (N) Fast (per-user channel), durable (no loses), scalable to 1M+ events/min, dedup within ~5 min window, resilient to provider outages.
+- (E) Rate-limiting per user+channel, audit/tracking for analytics.
+
+## Estimation
+```
+Daily notifications: 100M per day (~4M/hour)
+Events per second avg ~ 1,150, peak ~ 3,500
+Each event is small (template + userId + channel metadata ~ 1-2 KB after enqueue)
+Queue retention ~ 7 days → few hundred GB
+Store only the last-delivered status per user (a table) — not the payloads
+```
+
+## Data model
+- `notification_events(event_id, user_id, channel, type, payload_ref, dedup_key, scheduled_at, status)`
+- `dedup` — store keyed by `(user_id, dedup_key)` for 5–30 min in Redis with TTL; also a DB unique constraint as backstop.
+- `preferences` table for opt-in/out per channel.
+
+## API design
+```json
+POST /api/v1/notifications        // create event
+     { userId, type, channels:[push,sms], template, locale, dedupKey }
+GET  /api/v1/notifications/{userId}
+```
+Edge: the actual delivery to push providers is internal (APNs/FCM), not user-facing REST.
+
+## High-level design
+```
+                                                   [APNs/FCM/sms/email adapters]
+Event service → Kafka (topics: push, sms, email, inapp) → [Worker pools]
+   → [Channel rate limiter] → [Provider client (with retry + backoff)]
+                              ↘ DLQ for permanent failures (after N retries)
+   → event store (status ledger, used by read receipts + dedup)
+```
+- Use separate topics per channel so email slowness doesn't block push.
+- Providers are flaky: exponential backoff + dead-letter queue; triage invalid endpoints into a "dead push tokens" cache.
+
+## Detailed design
+- **Dedup:** Redis key `dedup:{dedupKey}` with TTL; set before enqueueing. For safety also a DB unique index on `(user_id, dedup_key, channel)`.
+- **Fan-out: NOT fan-out to each device from the bus** — group by device tokens per user, batch to provider (APNs allows push to token lists) to save provider quota.
+- **Per-user channel rate-limit** (avoid outage) e.g., max 5 push/min per user.
+- **Retries / provider quirk:** exponential backoff + jitter, per-provider dead-letter. Requeue scheduler: a "delivery attempt" table with next_attempt timestamp selected by a cron picker — the classic "delivery_scheduler".
+- **Privacy:** never push to denylisted tokens; respect preferences; encrypt payloads at rest.
+- **Observability:** track attempted, delivered, failed per provider per minute.
+
+## Bottlenecks & follow-ups
+- "What if APNs goes down for an hour?" → queue backlog + watch RED metrics, provider circuit breaker, hold deliveries and later flush at low-rate.
+- "What if the same notification must be sent exactly once?" → dedup via DB unique constraint (idempotency).
+- "Millions of users scheduled at 9am cluster burst?" → pre-compute batches the night before; spread delivery across the window (smoothing).
+
+## How to say it in the interview (script)
+> "I'll persist notifications as events, enqueue per-channel batches, and fan them out with rate limiting per user. Dedup is a hash + TTL plus DB constraint. For durability every event goes to a queue; we track delivery state per message, and retries handled by the delivery scheduler with exponential backoff so we never exceed provider limits."
+
+## Diagram
+`diagrams/notification-service.excalidraw`.
+
+# Case Study: Social News Feed
+
+## What is it?
+A personalized, chronological/ranked feed of posts from people/entities a user follows: design for 500M DAU, mostly-read traffic, freshness within ~seconds.
+
+## How to approach
+The one decision this interview pivots on is **fan-out on write vs fan-out on read**. Know both deeply and pick, or blend.
+1. Clarify: chronological or ranked? Home-only or also profile? Freshness budget (~30s)? Your IF.
+2. Then the feed storage + ranking model.
+
+## Requirements
+- (F) Post creation (tweet), follow/unfollow, home feed timeline, profile feed.
+- (N) Feed load < 500ms mobile; availability over consistency (occasional duplicate/reorder acceptable), read:write ~ 100:1.
+- (E) Search, retweet/like aggregates, trending.
+
+## Estimation
+```
+DAU = 500M; avg 10 posts read / 1 posted → reads/writes 10k Q → see Back-of-the-Envelope chapter
+Feeds are mostly read: reads = 500M x 10/day /86400 ~ 58k per second, peak 3x.
+Total feed requests much higher: mobile pull every ~1 min.
+```
+- Caching: hot feed in Redis; we cache ~ "recent 50 posts" per user.
+
+## Data model
+- `posts(user_id, post_id, content, ts, media_refs)` — partition by user_id (profile) hash.
+- `user_follows` (follower_id, followee_id) — graph; partition by follower.
+- `timeline(user_id, post_id, score)` cache in Redis; DB fallback.
+
+## API design
+```http
+POST /posts                  # create a post (idempotent by client_post_id)
+GET  /home/timeline          # returns my feed (cursor paginated)
+POST /follow/{userId}        # follow/unfollow
+```
+
+## High-level design: choose fan-out carefully
+
+**Fan-out on write (pull/push your "write path"):**
+- When a user posts, we push the post into each follower's timeline (Redis list, capped at ~N).
+- Pros: read is O(1) (just read your list), low read latency, favorite for feeds. Cons: **celebrity fan-out storm** (200M followers x async write = fanout amplification); for celebrity accounts we need a read-path fallback.
+
+**Fan-out on read (pull):**
+- At view time, merge posts from followees (SQL across follow lists or user aggregate). No write amplification; but reads pay merge latency especially hot reads.
+
+**Answer the interview with a hybrid:**
+- Regular users → push (write fan-out).
+- Power users (followers > ~10k / verified) → pull: their posts are inserted, and at read time we hybrid-merge from a cache of "recent celebrity posts".
+- Always cap the timeline length and let "show more" move into "load more".
+
+## Architecture diagram (high-level)
+```
+Author posts
+   → post service → (write) → posted storage + outbox event
+   → feed fanout worker (async) → Redis feed per follower (capped 800) 
+         (+precomputed ranked score)
+Feed fetch: GET /home → edge → feed service → read feed cache → rank → return
+Celebrity posts: profile worker inserts into a small "popular feed cache", merged on read.
+```
+
+## Detailed design
+- **Ranking:** chronological = p99 hazards; hybrid scored `score = f(freshness, affinity, engagement)` (like the classic integrate score f(t)=timeRelevance - exponential age bias).
+- **Timeline cache**: Redis list per user; write fanout uses async workers + a durable outbox so we don't lose events; caches get only top N.
+- **Failover**: timeline cache is primary; on miss → merge-on-read fallback (camera at 10-20%).
+- **Chatty customers reading writes duplicated**: use idempotent append (post_id dedupe) so re-fanout doesn't duplicate.
+- **Celebrity storm**: followers personal feed update deferred: push only top influencers instantly (e.g. followers who are "very recent tethered"), others merge on read; twitter's "relationship table" approach.
+
+## Bottlenecks & follow-ups
+- "Fan-out at peak = 5k tweets/sec x 10k followers" → batch workers, partition by batch per user, backpressure via Kafka.
+- "Read-heavy → each read hits Redis list" → Redis cluster (# open), steady.
+- "Your own feed shows quick latency" → push path with warm cache gives <300ms read.
+- "Guarantees if fanout dies?" → outbox replay (see Idempotency chapter) — fanout workers can recompute.
+
+## How to say it in the interview (script)
+> "For most users I push writes into pre-computed per-user timelines (fan-out on write) — reads are cheap and latency stays sub-second. Because a single celebrity post can double write amplification, I cap fanout: celebrities post to a small 'hot pool' that's merged on read. Timelines get cached in Redis, and if a timeline is cold I fall back to a pull-merge, adding the outbox pattern for durability."
+## Diagram
+`diagrams/twitter.excalidraw` (in the Chapter V section).
+
+# Case Study: Web Crawler
+
+## What is it?
+Recursively fetch pages from the internet at hundreds of millions of pages/day, extract links, store content + metadata for search index. Classic Google/Bing/LinkedIn/system test of **politeness, dedup, and scale**.
+
+## How to approach
+The 3 controlled subsystems: **URL frontier**, **fetcher + politeness**, **storage + dedup (Bloom filter)**. Also DNS resolver (cache) and a **dedup of content** (similar pages).
+
+1. Clarify: crawl depth/scope? Do we index the web or a subset? Need politeness ("don't hammer a website 1k QPS")?
+2. Draw the classic front: frontier → fetcher → link extractor → frontier.
+
+## Requirements
+- (F) Fetch page, extract links, add to frontier, store content, handle robots.txt & politeness (<= ~10 req/s per domain at 10B scale).
+- (N) Crawl rate ~ thousands/sec per cluster, respect domains, avoid duplicate fetches, handle HTML/PDF/etc parsing errors.
+- (E) Resumable, deterministic replay of a run (seek frontier state), blacklists.
+
+## Estimation
+```
+10 billion pages total; crawl 100M pages/day → ~1,150 pages/sec sustained
+Avg page 100 KB HTML + links → storage/day ≈ 10 TB raw; compression 3x → ~3.5 TB new/day
+Frontier holds pending URLs (e.g., 500M pending) — dedupe via Hash or Bloom filter
+DNS: 1 DNS lookup + fetch ≈ sub-domain chunks in email: burst or cached DNS obj
+```
+
+## Data model
+- `crawl_state(domain, last_fetched_at, politeness_pause)` — per-domain throttle.
+- `urls_visited` in Bloom filter (`visited` ≈ 10B entries); do not store full set.
+- `pages_processed(page_id, url, content_hash, process_meta)` — content-store S3/blob.
+
+## API design (internal)
+```http
+POST /crawl { seedUrls }          # enqueue seeds into frontier
+POST /crawl/{id}/pause            # stop a domain queue politely
+GET  /crawl/stats                 # per-domain rate, queues, dedup size
+```
+
+## High-level design (architecture)
+```
+Scheduler (cron partitioner) → [URL frontier] (per-domain FIFO)
+  → fetcher workers (respect DNS cache, UA) → content parser → link extractor
+  → dedup (Bloom) → update frontier + content store → feeds index/search (see Search Engine chapter)
+```
+Per-domain "frontier" is a **queue per domain host** (or partitioned by top-level+subnet) so politeness is trivially encoded: only allow a single fetch per domain at a time (a "distributed lock per domain" = short-lease key in Redis).
+
+## Detailed design
+- **Politeness:** a Redis "crawl_lock:{domain}" — a worker holds it while it fetches that domain and releases after deadline; scheduler pauses further fetch if the key exists.
+- **Dedup:** Bloom filter a keyed hash of url → "maybe seen"; behind it a DB/check in URL→seen store for negatives. Also **content-level dedup** via SimHash near-duplicate detection so we index near duplicates once.
+- **Resume / crash-safety:** frontier is backed to DB (zealous but durable); workers persist "fetch completed" offsets (idempotency), replays on restart.
+- **Priority:** freshness of known-good domains; fresh (sitemap) > generic. DNS: per-thread resolver caching + RoundRobin for heavy hits, single interface degrading well offline.
+- **Fault tolerance:** if content parse crashes per page, DLQ; if domain unreachable, exponential backoff per domain.
+
+## Bottlenecks & follow-ups
+- "Full bloom fight: false positive → we skip a page rarely → acceptable." (20B bit array ≈ 30 GB → maybe 8 spread RAM — fine.)
+- "How fast can it be?" — throttle politeness first, then fetchers.
+- "Distributed lock per domain?" — Redis key with TTL; if it conflicts with crawler restarts, use ZooKeeper/etcd leader id (Consensus chapter).
+
+## How to say it in the interview (script)
+> "I'll separate frontier (per-domain queues for politeness), fetchers (with per-domain lock), and dedup behind a Bloom filter + resume checkpoint. Crawl state lives in a durable store; each completed fetch is idempotent. DNS cached in-process, and content lands in object storage, with content-dedup via SimHash."
+
+## Diagram
+`diagrams/crawler.excalidraw` + related `bloom-filter.excalidraw`.
+
+# Case Study: Search Autocomplete
+
+## What is it?
+Return top-K suggested completions fast as the user types (e.g., autocomplete for Search, product, city). Key trade survey: **Trie design**, **top-K ranking**, **caching** and **async index refresh**.
+
+## How to approach
+1. Clarify: scope (search/shopping/global), top-K (default 10), freshness budget (1 day? 1 hour?), case/locale, spam filtering of terms.
+2. Data first: build a **trie** over strings; node stores children + **popularity/frequency list** of top completions, so the top-K answer is found in O(ret ended-k) and returned from precomputed lists.
+3. Fill in: ingestion pipeline (search logs → counter/sketch → trie build → search DB), serving (cache front), and storage (trie on a sharded set).
+
+## Requirements
+- (F) Given a prefix, return top 10 autocomplete terms.
+- (F) Return in <100ms typical; support punctuation? lowercase.
+- (N) 1B queries/day; search read QPS high (typing 5 keystrokes → 5 calls); cache to survive spikes; privacy (google autocomplete undefined for adults content ok).
+- (E) Trending injection + manual blacklists, language/locale variants.
+
+## Estimation
+- Search special needs: 1B days → typed queries = 5-7 keystrokes => 5-7 autocomplete calls each → autocomplete QPS = 50-80B/day. Rough: 30B→ ~350k QPS avg; cache many duplicate keystrokes.
+- Trie storage ~ 10 GB (billion trie nodes @ tiny Rc); per-node top-10 lists of terms (term_id + score).
+
+## Data model
+- **Counter store** — aggregate searches: `(query, locale, ts_bucket)` → count. Output to a time-series / K the realtime-query log.
+- **Trie** — a compact prefix tree; each node stores (a) child map, (b) **top-10** list of (term, freq) precomputed.
+- **Term dictionary** : term→id mapping, shared.
+
+## API design
+```http
+GET /autocomplete?prefix=app&locale=en&top=10
+    -> { suggestions: [{ term, score }] }
+```
+
+## High-level design (serving path)
+```
+type-head keystroke
+ → @CDN edge cache (prefix → top-K json) TTL 5 min
+ → Autocomplete service (trie lookup, O(prefix len + K))
+   → every node pointer in trie cache (or in-memory RAM shard)
+ → fallback/db: search termspace (if trie miss) similarly cheap
+```
+- **Sharding**: split trie by prefix hash/partition (top-10 intact) OR shard by 2-letter prefix using consistent hashing.
+- **The critical intelligence shard: "top-K" is precomputed, not computed at request time** so query time is pure trie walk.
+
+## Detailed design
+- **Index freshness pipeline:** search clicks/impressions → Kafka → hourly top-K builder → publishes trie snapshot (versioned). Serving switches snapshot atomically; stale ~ 1 hour — acceptable, and always instant.
+- **Cache:** Redis front per prefix + locale; edge reuse. TTL 5-15 min, invalidate on index bump.
+- **Security/policy:** blacklist profane/adult: separate legal filter at top-10 build time.
+- **Multi-locale:** independent tries per locale/geo.
+- **Cold start**: revert to full-text top terms service with periodic summary.
+
+## Bottlenecks & follow-ups
+- "Hot prefix (COVID) bursts"? → rate limit downworker, dashboards; cache edge reuse; Trie bounded + merge like partition.
+- "Large memory for global trie"? → sharding by prefix; across DC locality sharded replicas.
+- "Zombie spear queries corrupt stats?" → probabilistic counting with MinHash/Count-min to dedupe.
+- "Non-latin scripts/cyrillic"? → same trie, per-script partition.
+
+## How to say it in the interview (script)
+> "I'll keep a prefix trie where each node also precomputes its top-K suggestions, so serving is a single trie walk + return. The heavy stats (per-query counters) build off a queue and refresh the trie asynchronously (once an hour), while a CDN/Redis cache holds hot prefixes for instant responses. For scale, I shard the trie across nodes by prefix, consistent-hash the locale buckets, and TTL cache edge results."
+
+## Diagram
+`diagrams/autocomplete.excalidraw` + `diagrams/rate-limiting.excalidraw` (applies to keystroke bursts).
+
+# Case Study: Distributed File Storage (Dropbox)
+
+## What is it?
+Sync and store user files: upload/download, versioning, multi-device sync, sharing, dedup, offline edits eventually consistent.
+
+## How to approach
+The interview probes three layers: **client sync engine concept (delta/DLA), object storage + metadata, and CRDTs for conflicts**. Design the flow for upload, download, and conflict.
+1. Clarify: size limits (GB?), sync speed, versioning retention, offline edits allowed?
+2. Architecture: edge sync service → metadata cluster + chunk/object store.
+
+## Requirements
+- (F) Upload/download, sync across devices, version history (say 30 days), sharing, notifications of changes.
+- (N) Sync latency near realtime (1-5s), durability (dupe 3x across regions), ACID-y metadata, offline edits that later merge.
+- (E) Search, comments, audit, file-scan/antivirus.
+
+## Estimation
+```
+500M users; 1.2 billion files; avg file 1 MB (64 GB prescribed plan distrib);
+Sync backend stores file metadata: ~2-3 MB per file in DB (file_id, size, chunk refs) = few TB
+Daily file events ~ 50M writes to metadata DB (a few thousand QPS)
+Object store capacity trivial (S3): store each chunk 4 MB; dedupe hash of chunk
+```
+
+## Data model & design spikes
+**Chunking:** content-addressed chunks (e.g., 4 MiB) keyed by SHA-256; **dedupe identical chunks across users** (block-level). Resume-upload (multipart), verification (CRC/length) with server-side.
+
+**Versioning + delta:** store per file: `(version, chunk list) + delta-log` so we only sync changed chunks. Rolling update via CDC events.
+
+**Sync model (the "sync layer"):**
+```
+Client daemon monitors FS → upload changes (chunks/int) → metadata service:
+       file version updated (new chunk refs) → enqueue sync event to other devices
+Other devices' syncer pulls deltas → apply to local, lock revision conflict
+```
+- Server keeps a **per-file "revision counter" (CVR)** to merge.
+
+**Conflict resolution / CRDT-ish:** Use "sync + semantics": each device tracks its last synced revision; if timeline diverges (offline edits on two devices), we apply either "last-writer-wins" for docs or a **merge** for text (like Google Docs using CRDT or OT); File-level: keep both as "conflict copy", as Dropbox does.
+
+## API design
+```json
+POST /files (multipart / chunk upload)   → chunk refs
+POST /v{FILE}/delta  (delta of changed chunk hashes)
+PATCH /sync/state    {dev, nextRevision}
+GET  /changes?cursor=...
+```
+
+## High-level design
+```
+Client agent ←── (long-poll/ws webhook) ── Sync-service (metadata + revs)
+  ↕                ↕
+Chunk store (S3) + blast   Metadata DB (SQL, partitioned by user)
+                       ↕ event queue → push updates to devices
+```
+
+## Detailed design & robustness
+- Compute similarity for content-dedup: identical chunk hash → dedupe upload; different → store new.
+- **Versioning table** pruned by retention policy; deleted file → tombstone GC.
+- **Anti-malware scan**, object-lock for legal holds.
+- **Multi-region**: sync metadata geo-partition by user; DB replication + active-active conflict handling via CVR; object store in regions with high upload locality.
+
+## Bottlenecks & follow-ups
+- "200MB file upload slower than expected" → chunked + parallel multipart + resume.
+- "Two users edit while one is offline" → device version + conflict detect; resolution rule = LWW or keep copies (like Dropbox conflict + extra copy).
+- "Is CRDT needed always?" → for lists/inplace editing yes; for whole-file docs we can version & keep-last-write-wins in most feeds.
+- "ACID for folder tree" → keep folder hierarchy + constraints (exists, not cyclic, same domain ownership).
+
+## How to say it in the interview (script)
+> "Files are chunked at ~4MB and deduplicated by content hash, stored in object storage. A metadata service (SQL backed, sharded by user) tracks file→chunk refs and a per-file revision. Sync is push via event bus; clients pull delta diffs so they only fetch changed chunks. For conflicts, I use per-file revision vs device revision and apply last-write-wins or CRDT for collaborative docs; offline edits replay when the device reconnects."
+
+## Diagram
+`diagrams/dropbox.excalidraw`.
+
+# Case Study: Proximity Service (Yelp)
+
+## What is it?
+Serve "find restaurants/businesses within X meters of me, ranked" for hundreds of millions points of interest (POI) and thousands of QPS of location queries.
+
+## How to approach
+1. Clarify: geo model (point vs radius vs bounding box), data size, update rate, ranking criteria (rating/distance/promoted), real-time (driver locations) or static (restaurants)?
+2. Data structure choice — **Geohash** vs **S2** vs **QuadTree** (the chapter introduced Geohashing and Quadtrees). For lecture précis: geohash grids built via z-ordered cells; quadtree hierarchical for density.
+3. Pipeline: ingest POIs → geo-index builder → serving (spatial index → proximity scan → filter/rank).
+
+## Requirements
+- (F) Find nearby by point+radius (e.g., 1 km) / bounding box; optional category filter; ranking by distance + score.
+- (N) 100k-1M QPS at holiday; p99 < 100ms; 100M+ POIs; geospatial updates for moving entities (drivers) need low update latency, static POIs infrequent.
+- (E) Text search (name/category), pagination (next page), timezone/hours filtering.
+
+## Estimation
+- 100M restaurant-like POIs; each ~ 1 KB → shallow index.
+- Query size: 1-2 geo cells scanned per uptake; avg radius ~ maybe 50 cells.
+- 100% read-heavy; updates mostly nightly.
+
+## Data model
+- `poi(poi_id, name, category, lat, lng, geohash_prefix, rating, ts)`
+- Spatial structure = chosen cell scheme (below).
+- Live entities (drivers) live in a separate hot index.
+
+## API design
+```http
+GET /search/nearby?lat=..&lng=..&radius=1000&category=food&cursor=..
+    -> { items: [{poi_id, name, distance, rating}], nextCursor }
+PUT /poi/{id} { lat, lng, ... }   # update location (drivers: high-frequency)
+```
+
+## Choosing the spatial structure (say this table in the answer)
+
+| Structure | Pros | Cons | Best when |
+|-----------|------|------|-----------|
+| **Geohash / z-order** | simple, one-dim ordering, prefix = area | edge cells (neighbors need 8-cell fetch) | POI location data, latitude/long goals known-size query |
+| **QuadTree** | dynamic density, no waste, neighbor search cheap | more complex balance | varying density, driver real-time |
+| **Google S2 / Uber H3** | cells, major cells, parent/child rules, good borders | complex, big deps | at-scale maps (Uber, Google) |
+| **Add: R-tree / PostGIS** | strong DB bullets | DB-bound scalability | if SQL-first | 
+
+Simple plan: hash-map by geohash prefix + k nearest (query neighbor cell set), or quadtree for real-time driver feeds.
+
+## High-level design
+```
+POI updates → ingest service → aggregate store (search index; PostgreSQL + PostGIS or ES)
+Read query: user point → geohash prefix (level = radius) → fetch cells (cell + 8 neighbors)
+    → filter radius → rank (distance + rating) → return top-20 + cursor
+```
+- Live driver positions: a **quadtree**, updated via stream (posession updates), each leaf nodes as a bucket; server-side for Uber-like matching.
+
+## Detailed design
+- **Cell sizing**: dynamic prefix (based on radius) to control cells scanned.
+- **Latency**: hot cells cached (Redis) keyed by (cell, filters); POI reshuffle seldom — TTL hours for static, seconds for live driver cells.
+- **Ranking**: score = f(distance, rating, business metrics); separate promoted server.
+- **Edge**: users at cell boundaries → include 8 neighbors; pagination via `after_id` cursor; no geo-cluster overshoot.
+- **Multi-region**: per-region index replicas by geohash range (others local).
+
+## Bottlenecks & follow-ups
+- "High density Tokyo vs rural" → quadtree / S2 cells of varying size; cache by density.
+- "Driver positions update 1-…Hz → big write floor" → keep it in a **live quadtree/Redis sorted per-neighborhood**, don't put in a bolt-on DB.
+- "Search with filters (20 cuisines)" → index by (category, geohash).
+
+## How to say it in the interview (script)
+> "POIs get geocoded to cells (geohash preferred for simplicity). A radius query computes the geohash prefix for the radius, fetches ~9 cells, filters with exact distance, and caches hot results. For live entity (drivers), I use a quadtree with update events and server-side matching. Strong scale via region-local replicas."
+
+## Diagram
+`diagrams/geohash-quadtree.excalidraw`.
+
+# Case Study: Ticket Booking System
+
+## What is it?
+Buy tickets for events/concerts/cinemas with **seat inventory, concurrent seat holds, expiration, and payments**. The core tension: **concurrency + consistency on a hot write path** while staying available.
+
+## How to approach
+1. Clarify: seat selection exact seat or zone? Peak concurrency (a launch sale = 100k concurrent users on 20k seats)? Payment failure/expiry handling?
+2. State that the hardest part is **inventory consistency**; choose a row/DB approach, locking, or pre-allocated seat bucket.
+3. Solve in stages: browse → seat map → hold → payment → confirm.
+
+## Requirements
+- (F) Browse events + showtimes + seat maps; select seats; hold; pay; issue ticket (QR); cancel/refund.
+- (N) Sale peak: handle 100k concurrent seat requests per event; strong consistency on seat availability; no overselling; booking p95 < 2s.
+- (E) Fair-queue for premium launches, waitlist, partial seats, dynamic pricing.
+
+## Estimation
+```
+Peak launch: 100k users, 20k seats/event → 100k select calls over a short window
+Holds expire after 10 min → 100k holds/s ≈ if burst at t0..; 
+Typical background: 10k QPS reads (showtimes) + few hundred seat-hold writes
+```
+Seat state per show: (event_id, seat_id, status, holder, hold_expires_at).
+
+## Data model
+- `shows(show_id, event, venue, datetime)`
+- `seats(show_id, seat_id, zone, row, number)` static; `seat_state(show_id, seat_id, status[free|held|booked], user_id, hold_expires_at, booking_id)` 
+- `bookings(booking_id, show_id, seat_ids[], status, created_at, paid_at)`
+- Use **Postgres row-level locking** for seats (the strong-consistency heart).
+
+## API design
+```json
+GET    /shows/{id}/seats            → seat map
+POST   /shows/{id}/hold             {seatIds} → hold token + 10min TTL
+POST   /shows/{id}/book             {holdToken, paymentRef} → booking (atomic seats)
+POST   /bookings/{id}/cancel
+```
+
+## High-level design
+```
+Client → API gateway → booking service (transaction per hold)
+  hold: BEGIN; SELECT ... FOR UPDATE seats; mark held; COMMIT; TTL scheduler releases
+  book: verify hold + payment → mark booked → emit event (QR generation, analytics)
+Scheduler: every minute, expired-holds → free seats (re-entrant, idempotent)
+```
+- **Inventory concurrency answer:** rely on the DB row lock for the seat (single source of truth), NOT optimistic retry loops; alternatively a Redis lock per seat for lower latency + DB as final check — the golden pattern is "Redis pre-check, DB authoritative".
+
+## Detailed design
+- **Hot seat write contention:** hold is short (10 min). For the launch peak, shard seats by `seat_id % N` across DB partitions; a booking touches few seats in the same partition (seat group).
+- **Idempotent booking:** `booking_id` as idempotency key; payment callback retries safe.
+- **Payment split:** reserve seat at payment start; if payment fails/timeout → free seats; if confirmed → book. (Payment patterns → Case Study: Payment.)
+- **Expiry scheduler:** index `(status, hold_expires_at)`; free expirations; use lease to avoid double-free.
+- **Fair queue / throttling:** rate-limit seat writes per user; a `waiting room` for launch (progressively admit) like real booking sites.
+- **Observability:** seat-hold duration, conversion, oversell alert.
+
+## Bottlenecks & follow-ups
+- "Thundering herd on the same seat?" → Redis per-seat lock + queue per seat; DB is final arbiter.
+- "Two users hold same seat?" → one succeeds (row lock), other gets 409/seat-unavailable.
+- "Machine cannot go down mid-booking" → booking in one DB transaction; SAGA for payment (seat-hold/release compensations).
+- "Distributed across shows?" → partition per show id; per-show capacity planning.
+
+## How to say it in the interview (script)
+> "Seat availability is the single source of truth in a relational store with row-level locks: a hold is a transaction that marks seats 'held' with a 10-min TTL, and a scheduler frees expired holds. Bookings are one atomic transaction that verifies the hold and payment, and I make book/cancel idempotent with a booking id. For very hot launches I add a Redis pre-check and a waiting room, while the DB stays authoritative, so we never oversell."
+
+## Diagram
+`diagrams/ticketing.excalidraw`.
+
+# Case Study: Payment and Checkout System
+
+## What is it?
+Design an e-commerce checkout that takes orders, debits money via payment providers, and never double-charges even when networks retry. The interview's gift to you: **idempotency, exactly-once, and 3-phase payment state machine**.
+
+## How to approach
+1. Clarify: money safe assumptions; payment rails (card/wallet/UPI, bill), refunds, authorization vs capture model, 3-DS.
+2. Split responsibilities: **order service**, **payment gateway (our own)**, **external PSP**, **ledger**.
+3. The golden line: "The mandate is money safety: ops will be idempotent, and financial state is append-only."
+
+## Requirements
+- (F) Start payment, authorize (hold), capture (charge), refund, void; status returned to UI; webhooks into merchant UIs.
+- (N) Correctness over speed (99.99%); no double charge ever; availability for reads A_, minus payment latency; each result recorded to audit log.
+- (E) Multi-currency, partial captures, installment, cross-border FX, compliance (PCI, recons).
+
+## Estimation
+```
+Transactions: 1M orders/day = ~12 QPS avg; peak 100.
+Ledger rows append ~ 1.000.000/day plus reference (order->payment_info).
+Store result idempotency-key→result; these rows small (KB) — trivial.
+```
+(Note: correctness >> scale here; analyze as money machine.)
+
+## Data model
+- `orders(id, user_id, amount, status)`
+- `payments(id, order_id, psp_ref, status[auth|pending|captured|refunded], idempotency_key, amount, currency)`
+- `ledger(entry_id, account, amount_cents, type, ref, ts)` — append-only double-entries.
+- `psp_status_mapping` for PSP callbacks.
+
+## State machine (draw this)
+```
+PAYMENT_CREATED ─ authorize → AUTHORIZED ─ capture → CAPTURED
+      ↘  authorize_fail → FAILED (release)          ↘ refund → REFUNDED
+```
+- **Authorization** freezes the amount; capture is the actual money movement (split into parts allowed).
+- **capture only once** — guarded by idempotency key + DB unique constraint `(order_id, capture_index)`.
+
+## API design
+```http
+POST /payments { orderId, amount, currency, Idempotency-Key }
+     -> 201 { paymentId, status: "AUTHORIZED" }
+POST /payments/{id}/capture { amount? }   # one-time capture, idempotent
+POST /payments/{id}/refund  { reason }
+```
+
+## High-level design
+```
+Checkout → order-service → create order → payment-service create payment
+   → call PSP (save psp_ref) → PSP async (webhook) / callback
+   → poller reconcile (periodic status check by psp_ref)
+   → on success → mark captured → emit events (invoice, inventory, mail)
+   Each step idempotent; DLQ/replay for failures.
+```
+Use a **transactional outbox**: order + payment rows are written in the same DB transaction; a relay publishes "payment_created" events to Kafka, guaranteeing exactly-once event → exactly-once worker.
+
+## Detailed contract = idempotency
+- Client sends `Idempotency-Key` in `POST`.
+- Payment service stores `(key → payment row)`; a retry returns the stored record (no double charge).
+- PSP retry semantics: store PSP ref; guard with unique constraint.
+
+## Detailed design (reliability and durability)
+- PSP then returns webhook; validate signature + store psp_ref mapping; idempotent processing of repeated callbacks.
+- On timeout → mark `UNKNOWN`, poll; never mark failed on timeout (timeout ≠ failure).
+- **Money always fits**: amounts in cents (integers); ledger append-only; reconciliation job vs PSP day-end report.
+- **Audit + compliance**: immutable record with reason codes, retention.
+
+## Bottlenecks & follow-ups
+- "Webhook lost?" → active polling fallback.
+- "Double-charge?" → idempotency key + unique DB constraint; never compensate blindly (ask reconciliation).
+- "TPP=ups ring flash" → capture vs authorize, partial capture.
+- "Currency conversion?" → FX engine, quote + settle.
+
+## How to say it in the interview (script)
+> "All money operations take an idempotency key; the payment entity has a unique constraint so a retried request returns the same original response. I use a three-state machine (created → authorized → captured) with PSP references and append-only ledger rows, and a transactional outbox relays events to Kafka for exactly-once processing. Timeouts move the row to UNKNOWN + polling rather than marking failed."
+
+## Diagram
+`diagrams/payment-flow.excalidraw`.
+
+# Case Study: Metrics and Monitoring
+
+## What is it?
+Collect metrics (counters, gauges, histograms) from millions of hosts/services at 10s-100s of millions of data points/sec; query them fast; alert on anomalies.
+
+## How to approach
+The three stages: **ingest → query/serve → alert** — plus the special bit **time-series DB** for metrics storage.
+1. Clarify: metrics types (counter/gauge/histogram), retention (e.g., raw 15mo 5s, 6mo 1min, 1yr 5min?), cardinality (tags), alerting hooks.
+2. Emphasize **downsampling + rollups** and the **write path** being the hot one (telemetry is write-heavy), not read.
+
+## Requirements
+- (F) Tagged metrics (host, service, dc), query over ranges, dashboards, alerts (thresholds, rate, anomaly).
+- (N) 100M datapoints/sec ingest; queries < 1s (p95); hot-write scaling; loss tolerance (best-effort is default) with drop policy under pressure. Up to ~25M active series.
+- (E) Histograms/percentiles, trace/seen correlation.
+
+## Estimation
+- e.g., 10,000 services x 400 metrics each x 30 sec?? → say 100B points/day ≈ 1.2M/sec sustained, burst 3x.
+- 1 datapoint avg ~= 40 bytes raw → ~5 PB/day raw → downsample for 5:1 → ~1 PB/day retained.
+- Query shape: single metric: select avg(count) from series where host in (...) over 24h → time-bounded, ~1000ms budget.
+
+## Data model (time-series)
+- Store: `(metric_name, tags) → appends of `(ts, value)`. Storage engine important:
+  - **LSM / columnar** (Cassandra/ClickHouse) or **in-HMTSB** style with downsample tiers.
+  - Each tag set is a `series_id` (dictionary) to save tag-level strength.
+  - **Downsampling:** raw 5s → 1m → 5m; merge old tiers; queries hit the right tier.
+- Single "hot" path is the writer: aggregate batches (Dedup by series), sort by ts.
+
+## API design
+```http
+POST /v1/ingest { series, tags, datapoints }   # batch push
+GET  /v1/query?metric=..&filter=host:web-01&range=24h&agg=p95
+GET  /v1/series?metric=..                          # series registry
+```
+
+## High-level design
+```
+Agents (DaemonSet) → local flush (in-memory, batching) → [log/metrics ingest LB]
+   → [kafka partitions by series] → [ingest workers: dedup + translate → time-series store]
+Store (columnar TSDB per shard by series hash) + [rollup/aggregation tier]
+Query path: API → (query planner) → scan shards/look up recent bucket → merge → compute pctl → return
+Alerting: stream rule eval (check last bucket) → alert manager → channels
+```
+Redundancy: ingest is durable (Kafka); store is distributed across shards; alerts have own state (to avoid flapping).
+
+## Detailed design
+- **Storage partition:** by series hash for write locality; downsample maintains rollup (up to 2 tiers).
+- **Cardinality control:** high-cardinality queries alert to avoid explosion (tag dry). Avoid "tags as dimension in a fixed max" design.
+- **Query planning:** use time-range to pick resolution; aggregation functions (avg, p95 approximation via histograms).
+- **Alerts:** evaluate continuous/per-bucket; dedupe + hysteresis + m, notification channels.
+- **Correctness:** losing a few points tolerable (best-effort); never block the host agent on slow network (drop buffers).
+
+## Bottlenecks & follow-ups
+- "Sampling strategy when volume > budget?" → sample structured samples; always keep count.
+- "How queries stay fast at 100B pts?" → index series registry, prune with retention, tiered rollups.
+- "Alerts flaps?" → hysteresis + min duration stay before notify.
+
+## How to say it in the interview (script)
+> "Telemetry is write-heavy, so ingest is the focus: agents batch into Kafka, ingested and written into a sharded columnar TSDB keyed by series-id, then downsampled to keep the query fast. The query path uses time-tier rollups and a series-registry to serve dashboards quickly. Alerts run on rolled buckets with dedupe and hysteresis so they don't flap. Sampling is the escape hatch on volume spikes."
+## Diagram
+`diagrams/monitoring.excalidraw`.
+
+# Case Study: Distributed Message Queue
+
+## What is it?
+Build a log/queue that producers and consumers of millions of messages/min decouple and process. The interviewer is probing **ordering, durability, consumer groups, and backpressure** more than product fluff.
+
+## How to approach
+1. Clarify protocol: point-to-point queue (each message to one consumer) or pub/sub (each consumer group) — or both.
+2. State the guarantees: **ordering per partition/key**, **at-least-once** with consumer idempotency detection (see Idempotency chapter).
+3. Draw it as a **partitioned log**: append-only, consumers track offsets.
+
+## Requirements
+- (F) Produce/consume, per-key ordering, replay from offset, consumer group, TTL/retention, DLQ.
+- (N) Throughput 100k+ msg/sec per topic; end-to-end latency < 100ms; durable (msg not lost after ack); brokers can crash.
+- (E) Exactly-once option, multi-topic, schema registry, metrics.
+
+## Estimation
+```
+300k msg/s; avg msg 200 B text => write rate 60 MB/s → brokers must keep up
+Retention 7 days => data ~535 GB;  across multiplex broker nodes
+    → partition plan: 6-12 shards (partitions); consumers to 3x partitions for parallelism.
+```
+
+## Data model & topic
+- Topic = list of **partitions** (ordered log). Message = `offset(long), key(optional), value`.
+- **Partition = ordering unit.** Same key ⇒ same partition ⇒ strict per-key order.
+- `consumer_group` tracks per-partition **offset** = checkpoint. Conside Idempotency.
+
+## API design
+```http
+POST /topics/{t} { key, value }            # produce
+POST /consumer-groups/{g}/commit { offsets } # consumer checkpoint
+GET  /topics/{t}/partitions/{p}?offset=..    # fetch by offset
+```
+
+## High-level design
+```
+Producers → [LB → broker (leader partition)] → append to segment log (RAFT replicate to N-1)
+  → consumers poll by offset → consumer-group coordinator assigns partitions → offset commit
+Partitions leaders carry writes: replication via write-ahead log to followers (Raft-ish), min-ISR = acks.
+```
+- **Throughput trick to mention:** keep append-only logs (no random access on write), use page-cache-friendly writes, zero-copy reads.
+
+## Detailed design
+- **Ordering:** one consumer per partition (within a group) to preserve key order; multiple consumers → partitions map deterministically.
+- **Durability:** leader fsync + replicate to ISR (in-sync replicas), commit when ISR = quorum; `acks=all` for producers.
+- **Replay & offset commits:** consumer commits offset after processing (at-least-once — duplicates possible → consumer must be idempotent, e.g., by key).
+- **Exactly-once** = transaction marker in the log + consumer detect (Kafka transactional/idempotent producer).
+- **DLQ:** message with no consumer after N retries → routing DLQ topic, monitor level.
+- **Backpressure:** bounded quotient; slow consumer → its partition retains (offset lags); alerts on lag.
+- **Tombstones/retention**: retention by time; compact topics by key (log compaction).
+
+## Bottlenecks & follow-ups
+- "Ordering across keys?" → cannot have strict global order at scale; promise per-key only.
+- "Broker crash?" → leadership via Raft across replicas; offsets persist.
+- "Hot partition, unbalanced load?" → re-partition key design (compound keys) or heavier key distribution, and use more partitions than servers.
+- "Exactly-once involves 'transactional id' etc." → keep honest: at-least-once + idempotent consumer accepted widely.
+
+## How to say it in the interview (script)
+> "I'll design a partitioned append-only log: producers write to a leader broker partition, replicated to a quorum of ISRs, and consumers in a group each own partitions by offset, giving per-key order. I get at-least-once + idempotent sinks for monotonic; optional transactional markers give exactly-once streams. Failover is Raft-leader across replicas, retention/compaction by age or key, and DLQ for poison messages."
+
+## Diagram
+`diagrams/message-queues.excalidraw` (Chapter III) and `distributed-transactions`.
+
+# Case Study: Photo App (Instagram)
+
+## What is it?
+A media social app: upload photos/videos, follow, home feed, explore, stories, likes/comments, notifications. It's "Twitter + media pipeline + object store".
+
+## How to approach
+Reuse Twitter feed design (fan-out hybrid) and add the **media upload pipeline (transcode/resize, CDN, metadata)**, stories (24h TTL), explore/search. Drive the interview to reuse patterns — that's a strength signal.
+1. Clarify: focus feed or also explore/stories? media sizes? scale (users)?
+2. Feed = Case Study: Social Feed. Media = object store + CDN + processing queue. Stories = TTL + short CDN. Explore = ranking + embedding vectors.
+
+## Requirements
+- (F) Upload media + caption, follow, home feed, like/comment, notifications, stories (24h), explore.
+- (N) Feed latency < 300ms (read-heavy 100:1), media global delivery via CDN, availability over strict consistency, content moderation async.
+- (E) Search, DMs (see WhatsApp), ads.
+
+## Estimation
+```
+500M MAU; 50M posts/day; 1 media each (2 MB avg after resize; stored 3x) → ~300 TB/day raw→ CDN offload
+Read:write feed 100:1; media GETs served overwhelmingly by CDN
+Cache hot feed per user (Redis) — see feed study numbers
+```
+
+## Data model
+- `posts(post_id, user_id, caption, media_refs, created_at)`
+- `media_objects(media_id, raw_ref, sizes, hash)`
+- `stories(story_id, user_id, media_ref, expires_at)`
+- Feed = Redis timelines (Social Feed case); follows graph.
+
+## API design
+```http
+POST /upload { chunk, uploadId, index }   # chunked multipart, idempotent
+POST /posts { caption, mediaRefs }
+GET  /feed?cursor=..
+GET  /explore?cursor=..
+```
+
+## High-level design (pieces)
+```
+[Upload] client → media service → object store (raw) → [processing queue]
+   → workers: resize (S/M/L), transcode video, blur/hash for moderation, extract thumbnails
+   → metadata DB (post_id, media_refs, user, ts) + [index CDN]
+[Feed] same as Social Feed (push fanout hybrid, Redis timelines, outbox)
+[Stories] short-lived object store keys TTL 24h + CDN; row with story_id, expires_at
+[Explore] embeddings service (pca/vectors) + ANN (FAISS) search index → ranked posts
+```
+- **Media CDN flow:** uploads are chunked multipart → CDN edge push/pull; served from edge; if a country loads via regional CDN.
+
+## Detailed design
+- **Idempotent uploads:** client uploads chunk with `uploadId`, finalize once; dedupe identical chunks.
+- **Async moderation:** blur-safety via ML queue before public feed; captions flagged.
+- **Feed cache** — see Feed case (write fan-out for normals, read merge for celebrities).
+- **Stories atomic**: single row insert; TTL cleanup cron; CDN invalidation on delete.
+- **Explore** — vector similarity at scale: approximate nearest neighbor (FAISS/HNSW), weekly embeddings, freshness filter.
+
+## Bottlenecks & follow-ups
+- "CDN misses under launch?" → pre-warm CDN for trending posts; edge pushes on hot detect.
+- "Viral video conversion is CPU-bound" → processing queue autoscale; prioritize thumbnails quickly, full transcode async.
+- "Region latency for uploads" → regional upload buckets + replication to global CDN edge.
+- "Feed cold cache on holiday spike?" → read-merge fallback (backfill) per earlier case.
+
+## How to say it in the interview (script)
+> "I'd reuse a Twitter-style feed (fan-out write hybrid, Redis timelines). Media goes to an object store, async workers resize/transcode and push to CDN edge; uploads are idempotent chunked multipart. Stories are TTL-objects plus a 24h expiry sweep. Explore uses embedding + ANN index refreshed weekly. All feed reads hit the CDN/cache tiers, and availability beats strict consistency for this content."
+
+## Diagram
+`diagrams/instagram.excalidraw`.
+
+# Case Study: Search Engine
+
+## What is it?
+Quick lookup: data ingested into an **inverted index**, queries answered fast, plus ranking (BM25), typo handling, filters. Candidates often panic — decompose into crawler (already done), parser, indexer, query/ranker.
+
+## How to approach
+1. Clarify scale of corpus (billions of docs), freshness needs (seconds for updates?), ranking needs, filters (lang, date).
+2. Explain the three stages: **Index building (offline)**, **Serving (online)**, **Ranking model**.
+3. Show the **inverted index** (term → postings list) as the core; distributed via shards.
+
+## Requirements
+- (F) Query by term/phrase; OR/AND; rank by relevance; filters (lang, date); pagination; typo-tolerant.
+- (N) Query qps high (e.g., 50k QPS); latency < 200ms; crawl interval typical; strong freshness for news index.
+- (E) Spelling suggestions, snippets, analytics.
+
+## Estimation
+```
+100B pages; avg 20 unique terms/doc → 1-5 postings entries/doc.. let's:
+postings volume ~ 100B x 30 = 3T entries; store termID→list; use compression (Delta/vByte) ≈ 1.5KB/doc compressed
+Query qps = 30k, each touches few postings (avg 0-5k entries) → era of read-mostly; shards serve separately
+```
+- Outline: Map stage counts per-token freq, Reduce stage groups, posts unsorted.
+
+## Data model & structure
+- **Inverted index:** `term → postings list [(docId, termFreq...)]`. Compressed. Document store (id → content/fields) for snippets.
+- **Forward index** optional (term freq per doc) for ranking features.
+- **Segment-based** (like Lucene): append new docs to a new segment; merge periodically; delete = tombstone.
+
+## API design
+```http
+GET /search?q=terms&filters=lang:en,after:2026-01-01&page=1
+    -> { results: [{docId, title, url, snippet, score}], total }
+GET /suggest?q=term&top=5        # typo corrections
+POST /index { docId, fields }    # near-real-time doc update
+```
+
+## High-level design
+```
+[Offline] crawl/corpus → parse (tokenize/normalize, stopwords) → build inverted index → segment store (HDFS/S3)
+   → indexer shards by term-range; each shard hosts a sorted segment set
+[Serving] query → parse (query grammar) → term lookup → [Executor: per shard: 
+   iterates postings, applies BM25 / filters] → merge top-K from each shard → rank → order → snippets → result
+   plus cache for hot queries; spelling via edit-distance dictionary
+```
+If using sharding by term: each shard covers all terms of a subset; query fans to all shards (classic "term-partition"). The alternative: **doc-partition** (each shard full index for a subset of docs) — queries go to every shard and merge; doc-partition is simpler for neutral top-K.
+
+## Detailed design
+- **Ranking:** BM25 (okapi) of term frequency + idf, field boosts (title > body); freshness decay; personalization/click features.
+- **Typo & suggestions:** prefix trie for autozoom; bigram/trigram index for "did you mean" correction sugarpot.
+- **Freshness:** near-real-time index — small in-memory segment updated by change events (CDC via the pipeline), merge async; bulk for historic.
+- **Scalability:** shards docs; merge by top-K; query fan-out; cache top queries.
+- **Failure:** index replica per shard (leader serves reads); loss of segment → rebuild from S3 snapshot + recent changes replay.
+
+## Bottlenecks & follow-ups
+- "Phrase matching cost high?" → positional index or n-gram first steps, plus trainer idf facts.
+- "Sparse trends hot term?" → cache top query results per prefix (memoize), warm-up.
+- "Freshness vs rebuild": segmented index with in-memory buffer = seconds; full rebuild hours.
+- "Multilingual analysis?" → analyzers per language in a single index.
+
+## How to say it in the interview (script)
+> "The corpus is transformed into an inverted index split across shards, built offline and refreshed with in-memory segments. Queries fan out to shard executors that intersect postings and score with BM25; results are merged into top-K with a freshness/recency boost. A trie-based suggester fixes typos, and CDN/Redis caches hot terms. Doc-partition for neutrality, term-partition for recall is my sharding choice depending on query pattern."
+
+## Diagram
+`diagrams/search-engine.excalidraw`.
+
+# Case Study: Distributed Cache
+
+## What is it?
+A high-throughput in-memory key-value cache that sits between app and DB to cut read latency and DB load. Also the stage for "cache stampede / consistency / eviction" questions.
+
+## How to approach
+1. Clarify: in-process vs shared remote cache? Consistency synced with DB? TTLs? Read-heavy?
+2. The big decisions: **consistency model (cache-aside vs write-through)**, **eviction policy (LRU)** and scale-out & failure behavior (stampede).
+3. Design: API (GET/SET/INCR/TTL), sharding (consistent hashing to minimize invalidation waves), replicas for availability, multiplexing.
+
+## Requirements
+- (F) get/set/delete, TTL, atomic incr/decr, eviction (LRU); optional set-exists.
+- (N) sub-ms p99 read, scale to 1M ops/sec, survive node churn, minimal key invalidation on resize.
+- (E) Compression, multi-get, read-replicas for hot regions.
+
+## Estimation
+```
+1M ops/s peak; each key ~ 50 bytes value ~ 1 KB
+Cache 80% of read load; hundreds of node slots; memory per node 64GB
+```
+
+## Data model
+- Key → value blob; metadata: `ttl`, `version`, `evict_epoch`.
+- Slab allocator per node; LRU list per slab for bounded memory.
+- Key hashed on a consistent-hash ring; virtual nodes for spread.
+
+## API design
+```http
+GET    /cache/{key}          # miss -> 404 -> caller falls back to DB
+SET    /cache/{key} {value} [ttl]
+INCR   /cache/{key}
+DELETE /cache/{key}
+```
+
+## High-level design
+```
+App layer → [cache client/library → consistent-hash ring → cache nodes]
+               node holds in-memory dict + LRU/freelist + TTL/slab allocator; + a
+               [warm replica] optional (evicted-on-write-node) for availability
+```
+- Node stat: connection multiplexing (single port), friendly ETW: only O(1) LRU on eviction.
+- No disk persistence by design (crash → cache warm-up vs DB).
+
+## Detailed design
+- **Consistent hashing + virtual nodes** → minimal rehash on add/remove; clients route by key hash.
+- **Eviction:** LRU approximated; TTL natural lazy expiry; explicit `delete` on invalidation linked from DB writes (the "write-through / cache-aside follow DB update").
+- **Cache stampede:** hot key expires → 100k reqs hit DB. Mitigate: **lock/single-flight per key**, jittered TTL, or background refresh ("refresh ahead").
+- **Cheese/negative caching** — cache DB misses briefly with a sentinel to avoid spam.
+- **Read replicas** per shard for availability; but be cautious of multi-key consistency / cross-shard ops (avoid them at this layer).
+
+## Bottlenecks & follow-ups
+- "Machine join/leave storms?" → virtual nodes + replication factor adjust minimally.
+- "Hot key?" → key sharding by hash but also per-key counter split (key#1..N).
+- "Cache poisoning / stale data?" → TTLs, version tags, or write-through + immediate cache delete on DB write.
+- "Eviction when full?" → consistent LRU; metrics on hit rate to catch upgrades / capacity.
+
+## How to say it in the interview (script)
+> "A shared, in-memory cache fronting the DB, with consistent-hashing shards for minimal cache storms on scale changes. Reads are cache-aside; writes are either write-through (DB update then cache set) or cache-delete then lazy load to prevent palatable staleness. I handle stampedes with single-flight + jittered TTL and cache negatives briefly. LRU eviction and TTLs keep the working set bounded."
+
+## Diagram
+`diagrams/caching.excalidraw`.
+
+# Appendix: A Full Mock Interview Run-Through (URL Shortener)
+
+A condensed 25-minute simulation to show *how* a real answer sounds. Read it out loud, then grade yourself with the rubric in `# How to Answer a System Design Interview`.
+
+---
+
+**Interviewer:** Design a URL shortener like bit.ly.
+
+**Candidate:** *(2 min)* "Before I draw, a few things to pin down. Should we support custom aliases and expiry? Rough traffic scale — a bitly does tens of billions of hits a year, so I'll design for ~100M URLs/month created and ~1B redirects/month. Any analytics requirement? … Great, I'll assume: 100M creates/month, 30:1 reads, ≤15ms redirect, no analytics-of-things, expiry optional."
+
+**Candidate (estimates):** 
+- "100M creates/month ≈ 3.3M/day ≈ 3.4M/86.4k ≈ 39 writes/sec, peak ~120/s.
+- Reads = 30x writes ≈ 1.2k/sec avg, ~4k peak.
+- 8-char base62 key = 62^8 ≈ 2.18e14 keys — plenty.
+- Storage: (key + longUrl + metadata) ≈ 500 bytes; 3.3M/day ≈ 1.7 GB/day original → ~1.2 TB over 2 years with replication. Redis cache for hot keys: 20% of reads ≈ few GB."
+
+**Candidate (data model):**
+- `urls(short_key varchar(8) PK, long_url, user_id, created_at, expires_at? , click_count)`
+- SQL fine at this scale (writes tiny), sharded later by short_key hash.
+
+**Candidate (API):**
+```http
+POST /shorten  { longUrl } → 201 { shortKey }   # idempotent on same user+longUrl
+GET  /{shortKey} → 302 Redirect Location: longUrl
+```
+
+**Candidate (high-level):**
+- "LB → stateless shortener service (writes key + row; reads hit Redis first). Redis miss → DB hit → populate cache. The key generator is the fun part: base62-encode a sequential id (Snowflake-style) or batch pre-generated keys from a key service so lookup stays constant-time. Lifetimes TTL'd for expired URLs."
+
+**Candidate (deep dive — the "why"):**
+- "Read path is cache-first (90% hit), write-through so a redirect never reads stale data. To keep keys from colliding under scale I shard by key-hash; one oddity — a sequential id is a write hotspot, so the key is generated by a small KGS or Snowflake node, then base62-encoded, deciding key↔id. We can store both and decode on the read path."
+
+**Candidate (bottlenecks):**
+- "Hot key (a viral link) → cache with per-key TTL jitter + one-shot refresh (single flight). A crash → DB is RPO-safe (Redis only fastest path; WAL needed vs plain). Deleted links = tombstone + cache invalidation event. Analytics can be a stream on the redirect side."
+
+**Candidate (wrap):**
+- "So: stateless service, base62/snowflake keys, Redis-first then sharded SQL, write-through, lazy-expiry sweeps, single-flight for hot keys, and a redirect event fires analytics. With more time I'd add click analytics pipeline (Kafka), graph/BI."
+
+---
+
+### Why this scores well
+- Numbers first, from assumptions, in a table-style phrase.
+- Every decision has a "because/tradeoff".
+- Cache consistency + hot key + crash safety covered in the deep-dive, exactly the failure checklist.
+
+Now do the same aloud for each question in the Question Bank twice, 24h apart.
+
+# Question Bank (Master List)
+
+Every classic system design question you will meet in FAANG / top-MNC interviews, mapped to **where its full solution lives in this course**. "Solved here" = a worked Case Study above. "Practice" = use the same skeleton (Requirements → Estimation → Data → API → HLD → Detailed → Bottlenecks) on a whiteboard.
+
+## Solved in this course (with full solutions)
+
+| # | Question | Difficulty | Companies | Solved at |
+|---|----------|-----------|-----------|-----------|
+| 1 | Design a URL Shortener | Easy | Google, Amazon, Meta | [Chapter V — URL Shortener](#url-shortener) |
+| 2 | Design a Rate Limiter | Easy | Amazon, Stripe, Cloudflare | [Case Study: Rate Limiter](#case-study-rate-limiter) |
+| 3 | Design a Key-Value Store | Medium | Amazon (Dynamo), LinkedIn | [Case Study: Key-Value Store](#case-study-key-value-store-dynamo) |
+| 4 | Design a Notification System | Medium | Amazon, Apple, Meta | [Case Study: Notification System](#case-study-notification-system) |
+| 5 | Design a Chat App (WhatsApp) | Medium | Meta, Amazon (Chime) | [Chapter V — WhatsApp](#whatsapp) |
+| 6 | Design a Social News Feed (Twitter) | Medium | Meta, LinkedIn | [Chapter V — Twitter](#twitter) + [Case Study: Social Feed](#case-study-social-news-feed) |
+| 7 | Design a Photo App (Instagram) | Medium | Meta, Snap | [Case Study: Photo Sharing App](#case-study-photo-app-instagram) |
+| 8 | Design a Web Crawler | Medium | Google, Bing, Amazon | [Case Study: Web Crawler](#case-study-web-crawler) |
+| 9 | Design Search Autocomplete | Medium | Google, Amazon | [Case Study: Search Autocomplete](#case-study-search-autocomplete) |
+| 10 | Design a Distributed File Storage (Dropbox) | Hard | Dropbox, Google Drive | [Case Study: Distributed File Storage](#case-study-distributed-file-storage-dropbox) |
+| 11 | Design a Proximity / Geo service (Yelp) | Medium | Uber, Yelp | [Case Study: Proximity Service](#case-study-proximity-service-yelp) |
+| 12 | Design a Ticket Booking (BookMyShow) | Hard | BookMyShow, Ticketmaster | [Case Study: Ticket Booking](#case-study-ticket-booking-system) |
+| 13 | Design a Payment / Checkout | Hard | Stripe, Amazon, Razorpay | [Case Study: Payment](#case-study-payment-and-checkout-system) |
+| 14 | Design a Metrics / Monitoring (Datadog) | Hard | Datadog, Amazon | [Case Study: Metrics / Monitoring](#case-study-metrics-and-monitoring) |
+| 15 | Design a Distributed Message Queue (Kafka) | Hard | Bloomberg, Amazon | [Case Study: Message Queue](#case-study-distributed-message-queue) |
+| 16 | Design a Video Streaming Platform (Netflix) | Hard | Netflix, YouTube | [Chapter V — Netflix](#netflix) |
+| 17 | Design a Ride-Sharing Service (Uber) | Hard | Uber, Lyft | [Chapter V — Uber](#uber) |
+| 18 | Design a Search Engine | Hard | Google, Amazon | [Case Study: Search Engine](#case-study-search-engine) |
+| 19 | Design a Distributed Cache | Medium | Meta, Amazon | [Case Study: Distributed Cache](#case-study-distributed-cache) |
+| 20 | Design a Pastebin | Easy | Amazon, Google | Practice (reuse URL Shortener + Dropbox pieces) |
+| 21 | Design a Video Sharing feed + stories | Medium | Meta | Practice (reuse Instagram) |
+
+## Practice on your own (same skeleton)
+
+Higher-freq in interviews you should drill without looking:
+
+- Design a Distributed Message Broker (done above — try from memory)
+- Design a News Feed with fan-out on read AND on write both stated (verbal)
+- Design an API Gateway with auth + rate limiting + routing
+- Design an Event-Driven Order Pipeline (use outbox + SAGA)
+- Design a Time-Series DB (metrics study is the template)
+- Design a Real-time Dashboard / Analytics (use K+ stream + storage)
+- Design a Content Delivery / Pre-warm system (CDN + edge)
+- Design a Hotel/Room Booking (ticketing variant)
+- Design a Logistics / Supply route optimizer (Uber + proximity combined)
+- Design a Realtime Presence system (WebSocket + Redis + sticky sessions)
+
+## Company-to-question cheat-sheet (from 2026 reports)
+
+- **Google:** autocomplete, search, maps/geo, docs-collab, ads.
+- **Meta:** news feed, messenger/chat, photo, stories, notification.
+- **Amazon:** rate limiter, KV store, payment, recommendation.
+- **Microsoft:** over-the-air update, teams/chat, docs.
+- **Apple:** iMessage/push, media pipeline, device sync.
+- **Uber/Lyft:** ride matching (geo + matching), ETA, dispatch.
+- **Netflix:** video streaming, recommendations.
+- **Stripe/Fintech:** payment, ledger, reconciliation, identity.
+- **Airbnb:** search + calendar + payment (uses ticketing + proximity + payment).
+
+## How to practice (repeatable drill)
+1. Pick a question, set a 40-min timer, draw on paper/whiteboard.
+2. Follow the 5-phase framework (How-to-Answer chapter).
+3. Grade yourself with the L4/L5 rubric table.
+4. Re-drill the same question 24h later — fluency beats breadth.
+
+# Diagram Index
+
+All diagrams in this course are Excalidraw files in the `diagrams/` folder. To view/edit: open https://excalidraw.com and drag a `.excalidraw` file into the canvas (or click the file on GitHub after cloning). 45+ diagrams already exist; the following table is the map.
+
+| # | Topic | File |
+|---|-------|------|
+| 1 | OSI model | `diagrams/osi.excalidraw` |
+| 2 | TCP vs UDP | `diagrams/tcp-udp.excalidraw` |
+| 3 | DNS | `diagrams/domain-name-system.excalidraw` |
+| 4 | Load balancing | `diagrams/load-balancing.excalidraw` |
+| 5 | Caching | `diagrams/caching.excalidraw` |
+| 6 | CDN | `diagrams/cdn.excalidraw` |
+| 7 | Proxy | `diagrams/proxy.excalidraw` |
+| 8 | Cluster (active-active / passive) | `diagrams/clustering.excalidraw` |
+| 9 | Scalability & scaling | `diagrams/scaling.excalidraw` |
+| 10 | DBMS & replication | `diagrams/db-dbms.excalidraw`, `diagrams/database-replication.excalidraw` |
+| 11 | Sharding / partitioning | `diagrams/sharding.excalidraw` |
+| 12 | Consistent hashing | `diagrams/consistent-hashing.excalidraw` |
+| 13 | CAP theorem | `diagrams/cap.excalidraw` |
+| 14 | Distributed transactions (2PC/3PC) | `diagrams/distributed-transactions.excalidraw` |
+| 15 | Transactions | `diagrams/transactions.excalidraw` |
+| 16 | N-tier | `diagrams/n-tier-architecture.excalidraw` |
+| 17 | Message brokers / queues / pubsub | `diagrams/message-brokers.excalidraw`, `diagrams/message-queues.excalidraw`, `diagrams/pubsub.excalidraw` |
+| 18 | Monolith vs microservices | `diagrams/monoliths-microservices.excalidraw` |
+| 19 | Event-driven + event sourcing + CQRS | `diagrams/event-driven-architecture.excalidraw`, `diagrams/event-sourcing.excalidraw`, `diagrams/cqrs.excalidraw` |
+| 20 | API gateway / BFF | `diagrams/api-gateway.excalidraw` |
+| 21 | Long-polling / WebSocket / SSE | `diagrams/lp-ws-sse.excalidraw` |
+| 22 | Geohash & quadtree | `diagrams/geomapping` (see Proximity case) |
+| 23 | Circuit breaker | `diagrams/circuit-breaker.excalidraw` |
+| 24 | Rate limiting | `diagrams/rate-limiting.excalidraw` |
+| 25 | Service discovery | `diagrams/service-discovery.excalidraw` |
+| 26 | SLA/SLO/SLI | (sections cover formulas) |
+| 27 | Disaster recovery | `diagrams/disaster-recovery.excalidraw` |
+| 28 | VM / containers | `diagrams/virtualization-containerization.excalidraw` |
+| 29 | OAuth/OIDC / SSO | `diagrams/oauth-openid-connect.excalidraw`, `diagrams/sso.excalidraw` |
+| 30 | TLS/mTLS | `diagrams/tls-mtls.excalidraw` (covered in chapter) |
+| 31 | URL Shortener | `diagrams/url-shortener.excalidraw` |
+| 32 | WhatsApp | `diagrams/whatsapp.excalidraw` |
+| 33 | Twitter | `diagrams/twitter.excalidraw` |
+| 34 | Netflix | `diagrams/netflix.excalidraw` |
+| 35 | Uber | `diagrams/uber.excalidraw` |
+| 36 | Federation | `diagrams/federated-database.excalidraw` |
+| 37 | ESB | `diagrams/enterprise-service-bus.excalidraw` |
+
+To extend the gallery: export any new diagram to `diagrams/<topic>.excalidraw` and add a row here.
+
+> **Note on embedded images in this README:** the concept chapters embed PNG diagrams hosted from the reference course. If any image is slow to load, open the matching `.excalidraw` file locally — it contains the same diagram as structured JSON you can re-render in Excalidraw.
 
 # Next Steps
 
