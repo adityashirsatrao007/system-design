@@ -5841,7 +5841,7 @@ Then **write it on the board** — interviewers love a clean estimation block.
 - Mixing up MB vs TB.
 - Underestimating reads: most social apps have high read:write ratio.
 
-> **Related diagram:** `diagrams/back-of-the-envelope.excalidraw` (see the Diagram Index at the end of this course). Every case study below uses this estimation block format.
+> **Related diagram:** [`diagrams/back-of-the-envelope.excalidraw`](diagrams/back-of-the-envelope.excalidraw) (see the Diagram Index at the end of this course). Every case study below uses this estimation block format.
 
 # Unique ID Generation
 
@@ -5887,7 +5887,7 @@ Why this is the right answer:
 
 Common follow-up: "How do you guarantee 1M+ IDs/sec?" — Because each server handles its own seq per ms, we get `nodes x 4096 / ms`. 100K servers isn't needed; 10k nodes x 4096 = 40M/ms.
 
-> **Related diagram:** `diagrams/unique-id.excalidraw`.
+> **Related diagram:** [`diagrams/unique-id.excalidraw`](diagrams/unique-id.excalidraw).
 
 <h4>One more concept often asked together</h4>
 - **ULID** = same idea but 128-bit: 48-bit timestamp + 80-bit randomness, Crockford base32, lexicographically sortable.
@@ -5932,7 +5932,7 @@ Complementing structures you should slot into your interview deck:
 - **Frequent/DSWC** — stream summaries.
 
 ## Related diagram
-`diagrams/bloom-filter.excalidraw` (see Diagram Index).
+[`diagrams/bloom-filter.excalidraw`](diagrams/bloom-filter.excalidraw) (see Diagram Index).
 
 # Distributed Coordination: Consensus, Leader Election, and Distributed Locks
 
@@ -5970,7 +5970,7 @@ Distributed systems need **(a) a total order of events** that everyone agrees on
 "A distributed lock / election service needs to survive network partitions; I'd use a consensus service (ZooKeeper/etcd, Raft under the hood). For leader election use an ephemeral or lease-based node; clients watch it; on disconnect ZK fires a callback and the next in line becomes leader. For critical mutual exclusion I shall also add fencing tokens and TTL renewal so slow clients cannot clobber newer writes."
 
 ## Related diagram
-`diagrams/leader-election.excalidraw`.
+[`diagrams/leader-election.excalidraw`](diagrams/leader-election.excalidraw).
 
 # Data Pipelines: Batch Processing and Stream Processing
 
@@ -6013,7 +6013,7 @@ CDC reads the DB write-ahead log (binlog/WAL) and forwards "insert/update/delete
 - migrate monolith->microservices without downtime.
 
 ## Related diagram
-`diagrams/pipelines.excalidraw`.
+[`diagrams/pipelines.excalidraw`](diagrams/pipelines.excalidraw).
 
 # Reliability Engineering and Failure Handling
 
@@ -6048,7 +6048,7 @@ For any design, explicitly reason about what happens when the cache dies, when D
 6. **Load testing + canary** deployments for confidence.
 
 ## Related diagram
-`diagrams/circuit-breaker.excalidraw` (covered in Circuit breaker chapter).
+[`diagrams/circuit-breaker.excalidraw`](diagrams/circuit-breaker.excalidraw) (covered in Circuit breaker chapter).
 
 # Idempotency and Exactly-Once Semantics
 
@@ -6111,7 +6111,7 @@ Many candidates stop at a single-region diagram. Senior answers extend to **regi
 - **"One region goes down"**: DNS redirect, LB remapping, standby region promoted, data grace time (RPO), runbook/canary.
 
 ## Related diagram
-`diagrams/multi-region.excalidraw`.
+[`diagrams/multi-region.excalidraw`](diagrams/multi-region.excalidraw).
 
 # How to Answer a System Design Interview (Step-by-Step)
 
@@ -6230,7 +6230,9 @@ Best practice: enforce both at the gateway (crude per-IP) and in service (per-ac
 > "I'll put the limiter as close to the edge as possible (API gateway). The core is a distributed counter—Redis with atomic Lua. For accuracy I'll use a sliding window; for clients of different tiers, separate bucket keys. When Redis is briefly down I fail-open with a local in-memory reserve and keep the pipeline alive."
 
 ## Diagram
-`diagrams/rate-limiting.excalidraw`.
+
+![rate-limiting](diagrams/png/rate-limiting.png)
+[`diagrams/rate-limiting.excalidraw`](diagrams/rate-limiting.excalidraw).
 
 # Case Study: Key-Value Store (Dynamo)
 
@@ -6290,7 +6292,10 @@ Write path: coordinator → partition node → replicates to N-1 peers → ack R
 > "I'll build an AP, eventually-consistent KV store on a consistent-hash ring with virtual nodes. Write = quorum W of N, read = quorum R. I use vector clocks to detect conflicts, hinted handoff + read repair + Merkle syncing for anti-entropy, and gossip for membership. A client that needs strong reads can ask R=3 momentarily."
 
 ## Diagram
-`diagrams/consistent-hashing.excalidraw` + `diagrams/distributed-consensus` (see Diagram Index).
+
+![consistent-hashing](diagrams/png/consistent-hashing.png)
+![distributed-consensus](diagrams/png/distributed-consensus.png)
+[`diagrams/consistent-hashing.excalidraw`](diagrams/consistent-hashing.excalidraw) + `diagrams/distributed-consensus` (see Diagram Index).
 
 # Case Study: Notification System
 
@@ -6358,7 +6363,9 @@ Event service → Kafka (topics: push, sms, email, inapp) → [Worker pools]
 > "I'll persist notifications as events, enqueue per-channel batches, and fan them out with rate limiting per user. Dedup is a hash + TTL plus DB constraint. For durability every event goes to a queue; we track delivery state per message, and retries handled by the delivery scheduler with exponential backoff so we never exceed provider limits."
 
 ## Diagram
-`diagrams/notification-service.excalidraw`.
+
+![notification-service](diagrams/png/notification-service.png)
+[`diagrams/notification-service.excalidraw`](diagrams/notification-service.excalidraw).
 
 # Case Study: Social News Feed
 
@@ -6435,7 +6442,9 @@ Celebrity posts: profile worker inserts into a small "popular feed cache", merge
 ## How to say it in the interview (script)
 > "For most users I push writes into pre-computed per-user timelines (fan-out on write) — reads are cheap and latency stays sub-second. Because a single celebrity post can double write amplification, I cap fanout: celebrities post to a small 'hot pool' that's merged on read. Timelines get cached in Redis, and if a timeline is cold I fall back to a pull-merge, adding the outbox pattern for durability."
 ## Diagram
-`diagrams/twitter.excalidraw` (in the Chapter V section).
+
+![twitter](diagrams/png/twitter.png)
+[`diagrams/twitter.excalidraw`](diagrams/twitter.excalidraw) (in the Chapter V section).
 
 # Case Study: Web Crawler
 
@@ -6497,7 +6506,9 @@ Per-domain "frontier" is a **queue per domain host** (or partitioned by top-leve
 > "I'll separate frontier (per-domain queues for politeness), fetchers (with per-domain lock), and dedup behind a Bloom filter + resume checkpoint. Crawl state lives in a durable store; each completed fetch is idempotent. DNS cached in-process, and content lands in object storage, with content-dedup via SimHash."
 
 ## Diagram
-`diagrams/crawler.excalidraw` + related `bloom-filter.excalidraw`.
+
+![crawler](diagrams/png/crawler.png)
+[`diagrams/crawler.excalidraw`](diagrams/crawler.excalidraw) + related `bloom-filter.excalidraw`.
 
 # Case Study: Search Autocomplete
 
@@ -6558,7 +6569,10 @@ type-head keystroke
 > "I'll keep a prefix trie where each node also precomputes its top-K suggestions, so serving is a single trie walk + return. The heavy stats (per-query counters) build off a queue and refresh the trie asynchronously (once an hour), while a CDN/Redis cache holds hot prefixes for instant responses. For scale, I shard the trie across nodes by prefix, consistent-hash the locale buckets, and TTL cache edge results."
 
 ## Diagram
-`diagrams/autocomplete.excalidraw` + `diagrams/rate-limiting.excalidraw` (applies to keystroke bursts).
+
+![autocomplete](diagrams/png/autocomplete.png)
+![rate-limiting](diagrams/png/rate-limiting.png)
+[`diagrams/autocomplete.excalidraw`](diagrams/autocomplete.excalidraw) + [`diagrams/rate-limiting.excalidraw`](diagrams/rate-limiting.excalidraw) (applies to keystroke bursts).
 
 # Case Study: Distributed File Storage (Dropbox)
 
@@ -6630,7 +6644,9 @@ Chunk store (S3) + blast   Metadata DB (SQL, partitioned by user)
 > "Files are chunked at ~4MB and deduplicated by content hash, stored in object storage. A metadata service (SQL backed, sharded by user) tracks file→chunk refs and a per-file revision. Sync is push via event bus; clients pull delta diffs so they only fetch changed chunks. For conflicts, I use per-file revision vs device revision and apply last-write-wins or CRDT for collaborative docs; offline edits replay when the device reconnects."
 
 ## Diagram
-`diagrams/dropbox.excalidraw`.
+
+![dropbox](diagrams/png/dropbox.png)
+[`diagrams/dropbox.excalidraw`](diagrams/dropbox.excalidraw).
 
 # Case Study: Proximity Service (Yelp)
 
@@ -6699,7 +6715,9 @@ Read query: user point → geohash prefix (level = radius) → fetch cells (cell
 > "POIs get geocoded to cells (geohash preferred for simplicity). A radius query computes the geohash prefix for the radius, fetches ~9 cells, filters with exact distance, and caches hot results. For live entity (drivers), I use a quadtree with update events and server-side matching. Strong scale via region-local replicas."
 
 ## Diagram
-`diagrams/geohash-quadtree.excalidraw`.
+
+![geohash-quadtree](diagrams/png/geohash-quadtree.png)
+[`diagrams/geohash-quadtree.excalidraw`](diagrams/geohash-quadtree.excalidraw).
 
 # Case Study: Ticket Booking System
 
@@ -6765,7 +6783,9 @@ Scheduler: every minute, expired-holds → free seats (re-entrant, idempotent)
 > "Seat availability is the single source of truth in a relational store with row-level locks: a hold is a transaction that marks seats 'held' with a 10-min TTL, and a scheduler frees expired holds. Bookings are one atomic transaction that verifies the hold and payment, and I make book/cancel idempotent with a booking id. For very hot launches I add a Redis pre-check and a waiting room, while the DB stays authoritative, so we never oversell."
 
 ## Diagram
-`diagrams/ticketing.excalidraw`.
+
+![ticketing](diagrams/png/ticketing.png)
+[`diagrams/ticketing.excalidraw`](diagrams/ticketing.excalidraw).
 
 # Case Study: Payment and Checkout System
 
@@ -6843,7 +6863,9 @@ Use a **transactional outbox**: order + payment rows are written in the same DB 
 > "All money operations take an idempotency key; the payment entity has a unique constraint so a retried request returns the same original response. I use a three-state machine (created → authorized → captured) with PSP references and append-only ledger rows, and a transactional outbox relays events to Kafka for exactly-once processing. Timeouts move the row to UNKNOWN + polling rather than marking failed."
 
 ## Diagram
-`diagrams/payment-flow.excalidraw`.
+
+![payment-flow](diagrams/png/payment-flow.png)
+[`diagrams/payment-flow.excalidraw`](diagrams/payment-flow.excalidraw).
 
 # Case Study: Metrics and Monitoring
 
@@ -6904,7 +6926,9 @@ Redundancy: ingest is durable (Kafka); store is distributed across shards; alert
 ## How to say it in the interview (script)
 > "Telemetry is write-heavy, so ingest is the focus: agents batch into Kafka, ingested and written into a sharded columnar TSDB keyed by series-id, then downsampled to keep the query fast. The query path uses time-tier rollups and a series-registry to serve dashboards quickly. Alerts run on rolled buckets with dedupe and hysteresis so they don't flap. Sampling is the escape hatch on volume spikes."
 ## Diagram
-`diagrams/monitoring.excalidraw`.
+
+![monitoring](diagrams/png/monitoring.png)
+[`diagrams/monitoring.excalidraw`](diagrams/monitoring.excalidraw).
 
 # Case Study: Distributed Message Queue
 
@@ -6967,7 +6991,9 @@ Partitions leaders carry writes: replication via write-ahead log to followers (R
 > "I'll design a partitioned append-only log: producers write to a leader broker partition, replicated to a quorum of ISRs, and consumers in a group each own partitions by offset, giving per-key order. I get at-least-once + idempotent sinks for monotonic; optional transactional markers give exactly-once streams. Failover is Raft-leader across replicas, retention/compaction by age or key, and DLQ for poison messages."
 
 ## Diagram
-`diagrams/message-queues.excalidraw` (Chapter III) and `distributed-transactions`.
+
+![message-queues](diagrams/png/message-queues.png)
+[`diagrams/message-queues.excalidraw`](diagrams/message-queues.excalidraw) (Chapter III) and `distributed-transactions`.
 
 # Case Study: Photo App (Instagram)
 
@@ -7033,7 +7059,9 @@ GET  /explore?cursor=..
 > "I'd reuse a Twitter-style feed (fan-out write hybrid, Redis timelines). Media goes to an object store, async workers resize/transcode and push to CDN edge; uploads are idempotent chunked multipart. Stories are TTL-objects plus a 24h expiry sweep. Explore uses embedding + ANN index refreshed weekly. All feed reads hit the CDN/cache tiers, and availability beats strict consistency for this content."
 
 ## Diagram
-`diagrams/instagram.excalidraw`.
+
+![instagram](diagrams/png/instagram.png)
+[`diagrams/instagram.excalidraw`](diagrams/instagram.excalidraw).
 
 # Case Study: Search Engine
 
@@ -7098,7 +7126,9 @@ If using sharding by term: each shard covers all terms of a subset; query fans t
 > "The corpus is transformed into an inverted index split across shards, built offline and refreshed with in-memory segments. Queries fan out to shard executors that intersect postings and score with BM25; results are merged into top-K with a freshness/recency boost. A trie-based suggester fixes typos, and CDN/Redis caches hot terms. Doc-partition for neutrality, term-partition for recall is my sharding choice depending on query pattern."
 
 ## Diagram
-`diagrams/search-engine.excalidraw`.
+
+![search-engine](diagrams/png/search-engine.png)
+[`diagrams/search-engine.excalidraw`](diagrams/search-engine.excalidraw).
 
 # Case Study: Distributed Cache
 
@@ -7160,7 +7190,9 @@ App layer → [cache client/library → consistent-hash ring → cache nodes]
 > "A shared, in-memory cache fronting the DB, with consistent-hashing shards for minimal cache storms on scale changes. Reads are cache-aside; writes are either write-through (DB update then cache set) or cache-delete then lazy load to prevent palatable staleness. I handle stampedes with single-flight + jittered TTL and cache negatives briefly. LRU eviction and TTLs keep the working set bounded."
 
 ## Diagram
-`diagrams/caching.excalidraw`.
+
+![caching](diagrams/png/caching.png)
+[`diagrams/caching.excalidraw`](diagrams/caching.excalidraw).
 
 # Case Study: API Gateway
 
@@ -7222,7 +7254,9 @@ Gateways share configuration from a config service; each replica is stateless, s
 > "I'll put a stateless API gateway at the edge — it routes by path, verifies the JWT locally with cached keys, applies Redis token-bucket rate limits, and fans out a few reads with concurrency for the mobile client. It's the only place that holds a route table and auth config, so backends stay simple. Being stateless, I scale it horizontally under an internal LB, and I add per-service circuit breakers and request IDs so one slow backend can't take down the whole edge."
 
 ## Diagram
-`diagrams/api-gateway.excalidraw`.
+
+![api-gateway](diagrams/png/api-gateway.png)
+[`diagrams/api-gateway.excalidraw`](diagrams/api-gateway.excalidraw).
 
 # Case Study: Event-Driven Order Pipeline (Outbox + SAGA)
 
@@ -7284,7 +7318,9 @@ Two flavors: **orchestration** (central coordinator — easier to debug) vs **ch
 > "The key pivot for me is the outbox pattern: I write the order and its event in the same DB transaction, then a CDC reader streams outbox rows to Kafka. That makes the DB commit and the notification atomic — no dual-write problem. For the multi-service workflow I use an orchestrated SAGA: each step is a small local transaction, a coordinator tracks state, and on failure I run compensations — cancel reservation, refund payment. Every consumer is idempotent, poison messages land in a DLQ, and per-order partitioning keeps ordering."
 
 ## Diagram
-`diagrams/event-order.excalidraw`.
+
+![event-order](diagrams/png/event-order.png)
+[`diagrams/event-order.excalidraw`](diagrams/event-order.excalidraw).
 
 # Case Study: Time-Series Database
 
@@ -7346,7 +7382,9 @@ This is the shape of Prometheus / Influx / Timescale: hot writes in memory, cold
 > "I build the store around series — each metric name plus its label set — with an inverted index mapping labels to which chunks hold its data. Writes are append-only into an in-memory chunk buffered by a WAL, then flushed to compressed, time-ordered blocks. Queries first resolve the label filter, then scan only the matching chunks and aggregate using vectorized ops. I add downsampling and TTL tiers so storage stays small, and I keep the hot recent range in memory."
 
 ## Diagram
-`diagrams/time-series.excalidraw`.
+
+![time-series](diagrams/png/time-series.png)
+[`diagrams/time-series.excalidraw`](diagrams/time-series.excalidraw).
 
 # Case Study: Real-Time Analytics Dashboard
 
@@ -7406,7 +7444,9 @@ GET  /dash/threshold?metric&op=gt&val=..  (alerts)
 > "Events go to Kafka, and a streaming aggregator turns them into bucketed counters — by minute, dimension keys like page and region — so the dashboard query tier is small. I keep two tiers: hot buckets updated within seconds and hourly rollups for long trends. Alerts run on the bucket stream with throttling. If a dimension blows up I split the bucket key and merge at query time. This keeps dashboards sub-second while costing modest storage."
 
 ## Diagram
-`diagrams/analytics.excalidraw`.
+
+![analytics](diagrams/png/analytics.png)
+[`diagrams/analytics.excalidraw`](diagrams/analytics.excalidraw).
 
 # Case Study: Collaborative Editor (Google Docs)
 
@@ -7465,7 +7505,9 @@ State: presence (active users), doc versioning, op log.
 > "Real-time collab is a concurrency question. I'll use OT over a WebSocket: each edit becomes an operation with a sequence number, the collab server attaches consistency and transforms ops so everyone converges, and it broadcasts to the room. I keep a versioned op log plus periodic snapshots, so reconnecting is cheap. Cursors are ephemeral presence, kept out of the log. If I needed to scale far beyond a small room, I'd switch to CRDTs — no transform server needed, only convergence is guaranteed by construction."
 
 ## Diagram
-`diagrams/collab-editor.excalidraw`.
+
+![collab-editor](diagrams/png/collab-editor.png)
+[`diagrams/collab-editor.excalidraw`](diagrams/collab-editor.excalidraw).
 
 # Case Study: Hotel / Room Booking (Airbnb / Booking.com)
 
@@ -7528,7 +7570,9 @@ DELETE /bookings/:id (cancellation -> returns availability)
 > "It's ticket booking plus a calendar. Search is geo + an availability bitmap over (listing x date), with a price range filter; booking is a two-phase hold: reserve every night in the inventory matrix, then confirm via payment within a timeout — the same idempotency key on the request so retries don't double-book. Calendar writes come from the host, conflated via cells. I'll keep holds browser-expiring and transactions small by isolating the inventory row per listing."
 
 ## Diagram
-`diagrams/hotel-booking.excalidraw`.
+
+![hotel-booking](diagrams/png/hotel-booking.png)
+[`diagrams/hotel-booking.excalidraw`](diagrams/hotel-booking.excalidraw).
 
 # Case Study: Food Delivery (Ola, Zomato, DoorDash)
 
@@ -7594,7 +7638,9 @@ REST: GET /restaurants?latlng&…, POST /order {items, addr}, POST /order/:id/ca
 > "Food delivery is matching plus tracking: I put drivers in a per-city geohash index, and dispatch scores candidate drivers by ETAs (distance plus the restaurant's prep time). Each order is a state machine — placed, accepted, picked up, delivered — and every transition is an event that streams positions and a WS channel to the user's phone. I lease a driver before assignment so two orders can't claim one, and I keep ETAs on a server-side provider with a cached fallback."
 
 ## Diagram
-`diagrams/food-delivery.excalidraw`.
+
+![food-delivery](diagrams/png/food-delivery.png)
+[`diagrams/food-delivery.excalidraw`](diagrams/food-delivery.excalidraw).
 
 # Case Study: Social Graph Service
 
@@ -7656,7 +7702,9 @@ Read path: cache + 1-row read. Write path: append row; update stats in counts se
 > "I'd model adjacency lists sharded by user id, so each user's friends are one locality-friendly row per shard. Reads (friends list, mutual, suggestions) hit a cache and then a single shard read; writes go to an async job so follows are cheap. Suggestions are computed offline by sampling 2-hop candidates, ranking by count, and I precompute counts in a counters service. For rare disconnected queries I intersect depth-1 lists — that's cheaper than a graph DB for this problem."
 
 ## Diagram
-`diagrams/social-graph.excalidraw`.
+
+![social-graph](diagrams/png/social-graph.png)
+[`diagrams/social-graph.excalidraw`](diagrams/social-graph.excalidraw).
 
 # Case Study: Realtime Presence (Who is online now)
 
@@ -7717,7 +7765,9 @@ Subscription: subscribe friends / channel presence -> only most-recent change
 > "Presence is a simple state service with a big push problem. Each user's state is a key in Redis with a short TTL refreshed by a heartbeat, and the WebSocket gateway is the authority for 'online right now'. Change events fan out through pub/sub only to subscribing friends or room members — not to all users. This keeps the system pull-free from clients: they open a WS once, and every few seconds the backend pushes presence."
 
 ## Diagram
-`diagrams/presence.excalidraw`.
+
+![presence](diagrams/png/presence.png)
+[`diagrams/presence.excalidraw`](diagrams/presence.excalidraw).
 
 # Case Study: Live Streaming Chat & Real-Time Polls (Twitch/YouTube)
 
@@ -7779,7 +7829,9 @@ Read path: join → register user in the room's subscription set → start recei
 > "This is a fan-out problem more than a chat problem. I'll pin each live room to a shard that holds the room's subscriber set; incoming messages validate, hit a filter, and push to that set in batches over WebSocket—each viewer gets roughly the same frame. Moderation and rate limits run before the broadcast. If replay matters, I append to a per-room stream. When a room exceeds one shard, I split it into multiple delivery shards and fan out per shard."
 
 ## Diagram
-`diagrams/live-chat.excalidraw`.
+
+![live-chat](diagrams/png/live-chat.png)
+[`diagrams/live-chat.excalidraw`](diagrams/live-chat.excalidraw).
 
 # Case Study: Payment / Digital Wallet & UPI
 
@@ -7844,7 +7896,9 @@ Each transfer = one atomic unit via the ledger service.
 > "Money lives in a double-entry ledger: every transfer posts one debit and one credit under an idempotency key, in a single transaction where I also update balances conditionally (`balance >= amount`) so double-spends can't happen. A bank/UPI leg is async — the request goes pending, a webhook later settles it, and re-traps the same idempotency key for retries. The wallet file is a cache of balances; the ledger is the source of truth, and a daily reconciliation job compares it to bank statements. That covers exactly-once, ordering, and disaster."
 
 ## Diagram
-`diagrams/wallet.excalidraw`.
+
+![wallet](diagrams/png/wallet.png)
+[`diagrams/wallet.excalidraw`](diagrams/wallet.excalidraw).
 
 # Case Study: E-Commerce Platform (Amazon / Shopify-style)
 
@@ -7910,7 +7964,9 @@ GET  /orders/:id ; POST /orders/:id/cancel
 > "I'd compose several building blocks: the catalog is a search index over a product store; the cart is a session-scoped Redis key with a price snapshot; checkout is an idempotent order state machine that reserves inventory with conditional updates — never overselling — and confirms only after an async payment webhook. Every order transition goes through an outbox so fulfillment, analytics, and recommendations are consistent. That reuses the search, payment, and inventory patterns cleanly, and the real risks are hot SKUs and payment idempotency."
 
 ## Diagram
-`diagrams/ecommerce.excalidraw`.
+
+![ecommerce](diagrams/png/ecommerce.png)
+[`diagrams/ecommerce.excalidraw`](diagrams/ecommerce.excalidraw).
 
 # Case Study: CI / CD Pipeline
 
@@ -7976,7 +8032,9 @@ GET  /flags/:name   (feature flag service)
 > "I'll keep artifacts immutable and versioned by commit SHA, then make CD a sequence of gated promotions: CI builds once and tests, staging mirrors prod, and production gets a canary that ramps 1% → 10% → 100% while I watch error rate and latency against baseline. Any breach triggers automatic rollback to the previous artifact — trivial because it's just 'deploy the last SHA'. Feature flags are a separate control plane so we can kill a feature without redeploying, and every deploy is an audited event."
 
 ## Diagram
-`diagrams/ci-cd.excalidraw`.
+
+![ci-cd](diagrams/png/ci-cd.png)
+[`diagrams/ci-cd.excalidraw`](diagrams/ci-cd.excalidraw).
 
 # Case Study: Pastebin (Snippet / Code Sharing)
 
@@ -8039,7 +8097,10 @@ Read path: cache hit (fast, common) → miss reads DB → populate cache.
 > "It's a URL shortener plus a content store. Small pastes live as a row in Postgres with a base62 key, large ones go to object storage with the URL in the index. The key random-enough to be unguessable, and I expire rows with a cleanup worker. Reads are cached in Redis with CDN-level caching for very viral pastes, so the service is basically a lookup. Rate limit the create path to stop spam; that solves the whole abuse surface."
 
 ## Diagram
-`diagrams/url-shortener.excalidraw` (+ reuse `diagrams/object-storage.excalidraw` for the large-blob path).
+
+![url-shortener](diagrams/png/url-shortener.png)
+![object-storage](diagrams/png/object-storage.png)
+[`diagrams/url-shortener.excalidraw`](diagrams/url-shortener.excalidraw) (+ reuse [`diagrams/object-storage.excalidraw`](diagrams/object-storage.excalidraw) for the large-blob path).
 
 # Case Study: Video Sharing Feed + Stories
 
@@ -8103,7 +8164,10 @@ Stories: write story row + expire worker; viewer set in Redis + DB.
 > "I split it into the media pipeline and the feed. Uploads go to object storage via pre-signed URLs, then an async transcoder produces thumbnails and several resolutions that CDN-servers with stable URLs. Feeds are the Instagram choice: small creators fan out their posts to followers' caches, celebrities skip fan-out and merge in on read. Stories are entries with a 24-hour TTL, their media lives in the CDN, and I persist only viewer logs. That covers the always-on pull + very hot-story spikes."
 
 ## Diagram
-`diagrams/instagram.excalidraw` (media/feed) + `diagrams/object-storage.excalidraw` (upload path).
+
+![instagram](diagrams/png/instagram.png)
+![object-storage](diagrams/png/object-storage.png)
+[`diagrams/instagram.excalidraw`](diagrams/instagram.excalidraw) (media/feed) + [`diagrams/object-storage.excalidraw`](diagrams/object-storage.excalidraw) (upload path).
 
 # AI/ML Systems Design Foundations
 
@@ -8157,7 +8221,7 @@ Consistency: point-in-time correctness — no label leakage (features only from 
 > "I'll split the system into offline (features → train → model registry) and online (features → inference → rank → log), with a feature store as the bridge. The candidate list is limited by a recall stage, then online scoring ranks the top H. Every model ships with its feature snapshot and A/B gate; we monitor live input drift and fall back to rules if the model errors."
 
 ## Related diagram
-`diagrams/ml-system-design.excalidraw` (see Diagram Index).
+[`diagrams/ml-system-design.excalidraw`](diagrams/ml-system-design.excalidraw) (see Diagram Index).
 
 # Case Study: Recommendation System (Netflix)
 
@@ -8221,7 +8285,9 @@ ONLINE : realtime events -> quick engagement signal -> candidates set assembled
 > "I treat recommendation as a two-stage pipeline: offline commends a per-user candidate list (embedding + collab filtering) cached in a scoring table; online I blend it with the last-minute activity, apply constrained ranking (filters) and return with an explanation. New users get popularity/exploration default; the model is retrained daily with a feature snapshot, features via the feature store, and I log from the loop for A/B control. If the model service briefly errors, rankings fall back to rules so the page never fails."
 
 ## Diagram
-`diagrams/recommendation-system.excalidraw`
+
+![recommendation-system](diagrams/png/recommendation-system.png)
+[`diagrams/recommendation-system.excalidraw`](diagrams/recommendation-system.excalidraw)
 
 # Case Study: RAG and LLM System
 
@@ -8286,7 +8352,9 @@ FEEDBACK: thumbs/logged -> eval harness (offline golden set) + drift monitor
 > "Ingest: parse docs into overlap-aware chunks, embed, index in an ANN vector store carrying tenant/type metadata. Query: embed, retrieve top-K with hybrid dense+sparse recall, cross-encode rerank down to ~5 context chunks, then generate with only that context and citations, with a refusal path when nothing is relevant. I stream, cache similar queries, and if LLM is down I degrade to returning retrieved passages. Evaluation runs on a labeled golden set for feedback."
 
 ## Diagram
-`diagrams/rag-system.excalidraw`
+
+![rag-system](diagrams/png/rag-system.png)
+[`diagrams/rag-system.excalidraw`](diagrams/rag-system.excalidraw)
 
 # Case Study: Feature Store (ML Platform)
 
@@ -8360,7 +8428,9 @@ Consumers: training job pulls by point-in-time key join; model server fetches on
 > "I'll centralize feature definitions in a registry/catalog, production their materialization through a batch + streaming pipeline into two stores: an offline, historical columnar layout for point-in-time training joins, and an online low-latency KV for live inference. The offline and online values share schema + version so training and serving can't diverge (point-in-time correctness). I monitor staleness and drift and treat re-compute as idempotent upserts."
 
 ## Diagram
-`diagrams/feature-store.excalidraw`
+
+![feature-store](diagrams/png/feature-store.png)
+[`diagrams/feature-store.excalidraw`](diagrams/feature-store.excalidraw)
 
 # Case Study: Real-Time Video Conferencing (WebRTC)
 
@@ -8435,7 +8505,9 @@ Signaling: WebSocket/Deploy (STUN/TURN for NAT traversal) — TURN relays when P
 ## How to say it in the interview (script)
 > "I'd use an SFU-based WebRTC topology: signaling on WebSockets over a chatty relay, and every client sends a single stream to an SFU in its closest region; the SFU selectively forwards to room members, picking video layers by each viewer's bandwidth. NAT traversal via STUN with TURN relay as fallback, media encrypted over DTLS-SRTP. Recording taps the SFU; rooms recover onto a redundant node with a server-side state bus."
 ## Diagram
-`diagrams/webrtc-sfu.excalidraw`
+
+![webrtc-sfu](diagrams/png/webrtc-sfu.png)
+[`diagrams/webrtc-sfu.excalidraw`](diagrams/webrtc-sfu.excalidraw)
 
 # Case Study: Leaderboard and Top-K Ranking (Gaming)
 
@@ -8509,7 +8581,9 @@ Caching: top-K page cached few sec; rank-cache per-user TTL; shard by region
 ## How to say it in the interview (script)
 > "I'd store the global score map as a Redis sorted set, sharded by region, with O(log N) updates and O(log N) top-K reads. Ties disambiguated by packing timestamp into a composite score, and the page of results cached. Rank/neighbor queries are ZREVRANK/ZRANGEBYSCORE on the same structure. It is eventually consistent and I rotate the key at season boundaries."
 ## Diagram
-`diagrams/leaderboard.excalidraw`
+
+![leaderboard](diagrams/png/leaderboard.png)
+[`diagrams/leaderboard.excalidraw`](diagrams/leaderboard.excalidraw)
 
 # Case Study: Distributed Job Scheduler
 
@@ -8574,7 +8648,9 @@ Leader election: the scheduler is NOT duplicated; only one contributes dispatch 
 ## How to say it in the interview (script)
 > "Jobs are defined in the metadata store; one elected leader schedules from a due-set (leased expires), dispatching to a fleet of executors that report heartbeats and run each task with a lease. Because the scheduler is single-leader (Raft/etcd), we avoid double-trigger; individual runs are at-least-once with idempotent tasks and checkpoints for long jobs — if an executor dies, the lease expires and it resumes. Events notify dependents, DAGs resolve topo-order, and a DLQ catches permanent failures."
 ## Diagram
-`diagrams/job-scheduler.excalidraw`
+
+![job-scheduler](diagrams/png/job-scheduler.png)
+[`diagrams/job-scheduler.excalidraw`](diagrams/job-scheduler.excalidraw)
 
 # Case Study: Object Storage (S3)
 
@@ -8642,7 +8718,9 @@ Read path: GET key -> metadata give blob locations -> data node(s) stream chunks
 ## How to say it in the interview (script)
 > "An object has two parts: a small metadata row (key→holder of chunks) and the content chunked into a blob store. Writes go to a logging layer, acked and replicated for durability; large uploads use multipart idempotent assembly. The object list is sharded by key-prefix, so single-key GET/RANGE/LIST run in a tiny shard. Strong read-after-write is achieved by the metadata commit path; expiry GC cleanly removes unreferenced versions; CDN/edge offloads the hot part."
 ## Diagram
-`diagrams/object-storage.excalidraw`
+
+![object-storage](diagrams/png/object-storage.png)
+[`diagrams/object-storage.excalidraw`](diagrams/object-storage.excalidraw)
 
 # Case Study: Ad Serving System
 
@@ -8710,7 +8788,9 @@ External path: RTB exchange bridge; optional reserve/priority deal floors
 ## How to say it in the interview (script)
 > "Every request runs a real-time auction: filter the campaign targeting index to a few hundred, fetch budget/frequency state from Redis, compute a relevance score — light model or cached CTR — and use second-price logic, debouncing the winner and money against the daily pacing budget. The decision log fans out to Kafka for impressions/clicks and a reporting pipeline, while RTB and payers get sampled, idempotent events. I keep budget checks atomic in Redis and add circuit breakers on the scoring model."
 ## Diagram
-`diagrams/ads-system.excalidraw`
+
+![ads-system](diagrams/png/ads-system.png)
+[`diagrams/ads-system.excalidraw`](diagrams/ads-system.excalidraw)
 
 # System Design Formula Cheat-Sheet
 
@@ -8844,7 +8924,7 @@ cache_size = hot_data_footprint (top 5-20% hosts most requests)
 
 ## Diagram for this chapter
 
-`diagrams/back-of-the-envelope.excalidraw` (see the estimation chapter).
+[`diagrams/back-of-the-envelope.excalidraw`](diagrams/back-of-the-envelope.excalidraw) (see the estimation chapter).
 
 # Estimation Drills: Fully Worked Practice Problems
 
@@ -8896,7 +8976,7 @@ cache_size = hot_data_footprint (top 5-20% hosts most requests)
 
 ## Diagram for this chapter
 
-`diagrams/back-of-the-envelope.excalidraw`
+[`diagrams/back-of-the-envelope.excalidraw`](diagrams/back-of-the-envelope.excalidraw)
 
 # Deep Dive: TCP, Congestion, and Flow Control
 
@@ -8991,7 +9071,7 @@ Where `MSS` = max segment size (~1460 B typical), `RTT` = round-trip time, `p = 
 
 ## Diagram for this chapter
 
-`diagrams/tcp-congestion-control.excalidraw` (congestion/flow) + base `diagrams/tcp-udp.excalidraw`.
+[`diagrams/tcp-congestion-control.excalidraw`](diagrams/tcp-congestion-control.excalidraw) (congestion/flow) + base [`diagrams/tcp-udp.excalidraw`](diagrams/tcp-udp.excalidraw).
 
 # Distributed Tracing and Observability
 
@@ -9044,7 +9124,7 @@ Where `MSS` = max segment size (~1460 B typical), `RTT` = round-trip time, `p = 
 
 ## Diagram for this chapter
 
-`diagrams/distributed-tracing.excalidraw`
+[`diagrams/distributed-tracing.excalidraw`](diagrams/distributed-tracing.excalidraw)
 
 # Failure Handling and Degradation Playbook
 
@@ -9113,7 +9193,7 @@ The consistent sentence: **"degraded fetches, no hard failure; log the miss."**
 
 ## Diagram for this chapter
 
-`diagrams/disaster-recovery.excalidraw` (base failure diagram) + `diagrams/circuit-breaker.excalidraw`.
+[`diagrams/disaster-recovery.excalidraw`](diagrams/disaster-recovery.excalidraw) (base failure diagram) + [`diagrams/circuit-breaker.excalidraw`](diagrams/circuit-breaker.excalidraw).
 
 # Interview Day: The 1-Page Cheat-Sheet
 
@@ -9185,7 +9265,7 @@ Then wipe & redraw once: "Now let I walk through the user flow path-by-path" —
 
 ## Diagram for this chapter
 
-`diagrams/back-of-the-envelope.excalidraw` (the numbers you'll need on the board).
+[`diagrams/back-of-the-envelope.excalidraw`](diagrams/back-of-the-envelope.excalidraw) (the numbers you'll need on the board).
 
 # Appendix: A Full Mock Interview Run-Through (URL Shortener)
 
@@ -9308,96 +9388,96 @@ Most questions above are now **fully solved** in the Case Studies. The remaining
 
 # Diagram Index
 
-All diagrams in this course are Excalidraw files in the `diagrams/` folder. To view/edit: open https://excalidraw.com and drag a `.excalidraw` file into the canvas (or click the file on GitHub after cloning). 85+ diagrams exist; the following table is the map.
+All diagrams live as both an **editable source** (`.excalidraw` files in `diagrams/`) and a **rendered image** (`diagrams/png/`). Every case study above already embeds its rendered diagram inline, and the table below links each topic to both the image and the source. To edit any diagram, open https://excalidraw.com and drag the `.excalidraw` file into the canvas. 85+ diagrams exist; the following table is the map.
 
-| # | Topic | File |
-|---|-------|------|
-| 1 | OSI model | `diagrams/osi.excalidraw` |
-| 2 | TCP vs UDP | `diagrams/tcp-udp.excalidraw` |
-| 3 | DNS | `diagrams/domain-name-system.excalidraw` |
-| 4 | Load balancing | `diagrams/load-balancing.excalidraw` |
-| 5 | Caching | `diagrams/caching.excalidraw` |
-| 6 | CDN | `diagrams/cdn.excalidraw` |
-| 7 | Proxy | `diagrams/proxy.excalidraw` |
-| 8 | Cluster (active-active / passive) | `diagrams/clustering.excalidraw` |
-| 9 | Scalability & scaling | `diagrams/scaling.excalidraw` |
-| 10 | DBMS & replication | `diagrams/db-dbms.excalidraw`, `diagrams/database-replication.excalidraw` |
-| 11 | Sharding / partitioning | `diagrams/sharding.excalidraw` |
-| 12 | Consistent hashing | `diagrams/consistent-hashing.excalidraw` |
-| 13 | CAP theorem | `diagrams/cap.excalidraw` |
-| 14 | Distributed transactions (2PC/3PC) | `diagrams/distributed-transactions.excalidraw` |
-| 15 | Transactions | `diagrams/transactions.excalidraw` |
-| 16 | N-tier | `diagrams/n-tier-architecture.excalidraw` |
-| 17 | Message brokers / queues / pubsub | `diagrams/message-brokers.excalidraw`, `diagrams/message-queues.excalidraw`, `diagrams/pubsub.excalidraw` |
-| 18 | Monolith vs microservices | `diagrams/monoliths-microservices.excalidraw` |
-| 19 | Event-driven + event sourcing + CQRS | `diagrams/event-driven-architecture.excalidraw`, `diagrams/event-sourcing.excalidraw`, `diagrams/cqrs.excalidraw` |
-| 20 | API gateway / BFF | `diagrams/api-gateway.excalidraw` |
-| 21 | Long-polling / WebSocket / SSE | `diagrams/lp-ws-sse.excalidraw` |
+| # | Topic | File | Preview |
+|---|-------|------|---------|
+| 1 | OSI model | [`diagrams/osi.excalidraw`](diagrams/osi.excalidraw) | [Preview](diagrams/png/osi.png) |
+| 2 | TCP vs UDP | [`diagrams/tcp-udp.excalidraw`](diagrams/tcp-udp.excalidraw) | [Preview](diagrams/png/tcp-udp.png) |
+| 3 | DNS | [`diagrams/domain-name-system.excalidraw`](diagrams/domain-name-system.excalidraw) | [Preview](diagrams/png/domain-name-system.png) |
+| 4 | Load balancing | [`diagrams/load-balancing.excalidraw`](diagrams/load-balancing.excalidraw) | [Preview](diagrams/png/load-balancing.png) |
+| 5 | Caching | [`diagrams/caching.excalidraw`](diagrams/caching.excalidraw) | [Preview](diagrams/png/caching.png) |
+| 6 | CDN | [`diagrams/cdn.excalidraw`](diagrams/cdn.excalidraw) | [Preview](diagrams/png/cdn.png) |
+| 7 | Proxy | [`diagrams/proxy.excalidraw`](diagrams/proxy.excalidraw) | [Preview](diagrams/png/proxy.png) |
+| 8 | Cluster (active-active / passive) | [`diagrams/clustering.excalidraw`](diagrams/clustering.excalidraw) | [Preview](diagrams/png/clustering.png) |
+| 9 | Scalability & scaling | [`diagrams/scaling.excalidraw`](diagrams/scaling.excalidraw) | [Preview](diagrams/png/scaling.png) |
+| 10 | DBMS & replication | [`diagrams/db-dbms.excalidraw`](diagrams/db-dbms.excalidraw), [`diagrams/database-replication.excalidraw`](diagrams/database-replication.excalidraw) | [Preview](diagrams/png/db-dbms.png) |
+| 11 | Sharding / partitioning | [`diagrams/sharding.excalidraw`](diagrams/sharding.excalidraw) | [Preview](diagrams/png/sharding.png) |
+| 12 | Consistent hashing | [`diagrams/consistent-hashing.excalidraw`](diagrams/consistent-hashing.excalidraw) | [Preview](diagrams/png/consistent-hashing.png) |
+| 13 | CAP theorem | [`diagrams/cap.excalidraw`](diagrams/cap.excalidraw) | [Preview](diagrams/png/cap.png) |
+| 14 | Distributed transactions (2PC/3PC) | [`diagrams/distributed-transactions.excalidraw`](diagrams/distributed-transactions.excalidraw) | [Preview](diagrams/png/distributed-transactions.png) |
+| 15 | Transactions | [`diagrams/transactions.excalidraw`](diagrams/transactions.excalidraw) | [Preview](diagrams/png/transactions.png) |
+| 16 | N-tier | [`diagrams/n-tier-architecture.excalidraw`](diagrams/n-tier-architecture.excalidraw) | [Preview](diagrams/png/n-tier-architecture.png) |
+| 17 | Message brokers / queues / pubsub | [`diagrams/message-brokers.excalidraw`](diagrams/message-brokers.excalidraw), [`diagrams/message-queues.excalidraw`](diagrams/message-queues.excalidraw), [`diagrams/pubsub.excalidraw`](diagrams/pubsub.excalidraw) | [Preview](diagrams/png/message-brokers.png) |
+| 18 | Monolith vs microservices | [`diagrams/monoliths-microservices.excalidraw`](diagrams/monoliths-microservices.excalidraw) | [Preview](diagrams/png/monoliths-microservices.png) |
+| 19 | Event-driven + event sourcing + CQRS | [`diagrams/event-driven-architecture.excalidraw`](diagrams/event-driven-architecture.excalidraw), [`diagrams/event-sourcing.excalidraw`](diagrams/event-sourcing.excalidraw), [`diagrams/cqrs.excalidraw`](diagrams/cqrs.excalidraw) | [Preview](diagrams/png/event-driven-architecture.png) |
+| 20 | API gateway / BFF | [`diagrams/api-gateway.excalidraw`](diagrams/api-gateway.excalidraw) | [Preview](diagrams/png/api-gateway.png) |
+| 21 | Long-polling / WebSocket / SSE | [`diagrams/lp-ws-sse.excalidraw`](diagrams/lp-ws-sse.excalidraw) | [Preview](diagrams/png/lp-ws-sse.png) |
 | 22 | Geohash & quadtree | `diagrams/geomapping` (see Proximity case) |
-| 23 | Circuit breaker | `diagrams/circuit-breaker.excalidraw` |
-| 24 | Rate limiting | `diagrams/rate-limiting.excalidraw` |
-| 25 | Service discovery | `diagrams/service-discovery.excalidraw` |
+| 23 | Circuit breaker | [`diagrams/circuit-breaker.excalidraw`](diagrams/circuit-breaker.excalidraw) | [Preview](diagrams/png/circuit-breaker.png) |
+| 24 | Rate limiting | [`diagrams/rate-limiting.excalidraw`](diagrams/rate-limiting.excalidraw) | [Preview](diagrams/png/rate-limiting.png) |
+| 25 | Service discovery | [`diagrams/service-discovery.excalidraw`](diagrams/service-discovery.excalidraw) | [Preview](diagrams/png/service-discovery.png) |
 | 26 | SLA/SLO/SLI | (sections cover formulas) |
-| 27 | Disaster recovery | `diagrams/disaster-recovery.excalidraw` |
-| 28 | VM / containers | `diagrams/virtualization-containerization.excalidraw` |
-| 29 | OAuth/OIDC / SSO | `diagrams/oauth-openid-connect.excalidraw`, `diagrams/sso.excalidraw` |
-| 30 | TLS/mTLS | `diagrams/tls-mtls.excalidraw` (covered in chapter) |
-| 31 | URL Shortener | `diagrams/url-shortener.excalidraw` |
-| 32 | WhatsApp | `diagrams/whatsapp.excalidraw` |
-| 33 | Twitter | `diagrams/twitter.excalidraw` |
-| 34 | Netflix | `diagrams/netflix.excalidraw` |
-| 35 | Uber | `diagrams/uber.excalidraw` |
-| 36 | Federation | `diagrams/federated-database.excalidraw` |
-| 37 | ESB | `diagrams/enterprise-service-bus.excalidraw` |
-| 38 | Back-of-the-envelope estimation | `diagrams/back-of-the-envelope.excalidraw` |
-| 39 | Unique ID generation (Snowflake) | `diagrams/unique-id.excalidraw` |
-| 40 | Bloom filters (probabilistic) | `diagrams/bloom-filter.excalidraw` |
-| 41 | Consensus / leader election / distributed locks | `diagrams/leader-election.excalidraw`, `diagrams/distributed-consensus.excalidraw` |
-| 42 | Data pipelines (batch & stream) | `diagrams/pipelines.excalidraw` |
-| 43 | Multi-region deployment | `diagrams/multi-region.excalidraw` |
-| 44 | Notification system | `diagrams/notification-service.excalidraw` |
-| 45 | Web crawler | `diagrams/crawler.excalidraw` |
-| 46 | Search autocomplete | `diagrams/autocomplete.excalidraw` |
-| 47 | Dropbox / file sync | `diagrams/dropbox.excalidraw` |
-| 48 | Geohash & quadtree | `diagrams/geohash-quadtree.excalidraw` |
-| 49 | Ticket booking | `diagrams/ticketing.excalidraw` |
-| 50 | Payment flow | `diagrams/payment-flow.excalidraw` |
-| 51 | Metrics / monitoring | `diagrams/monitoring.excalidraw` |
-| 52 | Instagram / photo feed | `diagrams/instagram.excalidraw` |
-| 53 | Search engine | `diagrams/search-engine.excalidraw` |
-| 54 | Distributed cache | `diagrams/distributed-cache.excalidraw`, `diagrams/caching.excalidraw` |
-| 55 | TLS / mTLS | `diagrams/tls-mtls.excalidraw` |
-| 56 | ML system design (offline+online) | `diagrams/ml-system-design.excalidraw` |
-| 57 | Recommendation system | `diagrams/recommendation-system.excalidraw` |
-| 58 | RAG / LLM system | `diagrams/rag-system.excalidraw` |
-| 59 | Feature store | `diagrams/feature-store.excalidraw` |
-| 60 | Video conferencing (WebRTC SFU) | `diagrams/webrtc-sfu.excalidraw` |
-| 61 | Leaderboard / Top-K | `diagrams/leaderboard.excalidraw` |
-| 62 | Job scheduler / DAG | `diagrams/job-scheduler.excalidraw` |
-| 63 | Object storage (S3) | `diagrams/object-storage.excalidraw` |
-| 64 | Ad serving / auction | `diagrams/ads-system.excalidraw` |
-| 65 | TCP deep dive (3-way handshake, congestion) | `diagrams/tcp-congestion-control.excalidraw`, `diagrams/tcp-udp.excalidraw` |
-| 66 | Distributed tracing | `diagrams/distributed-tracing.excalidraw` |
-| 67 | API gateway / BFF (case study) | `diagrams/api-gateway.excalidraw` |
-| 68 | Event-driven order (outbox + SAGA) | `diagrams/event-order.excalidraw` |
-| 69 | Time-series database | `diagrams/time-series.excalidraw` |
-| 70 | Real-time analytics dashboard | `diagrams/analytics.excalidraw` |
-| 71 | Collaborative editor (OT/CRDT) | `diagrams/collab-editor.excalidraw` |
-| 72 | Hotel / room booking | `diagrams/hotel-booking.excalidraw` |
-| 73 | Food delivery | `diagrams/food-delivery.excalidraw` |
-| 74 | Social graph | `diagrams/social-graph.excalidraw` |
-| 75 | Realtime presence | `diagrams/presence.excalidraw` |
-| 76 | Live streaming chat | `diagrams/live-chat.excalidraw` |
-| 77 | Digital wallet / UPI | `diagrams/wallet.excalidraw` |
-| 78 | E-commerce platform | `diagrams/ecommerce.excalidraw` |
-| 79 | CI/CD pipeline | `diagrams/ci-cd.excalidraw` |
-| 80 | Pastebin / code sharing | `diagrams/url-shortener.excalidraw` (TLD approach) + object storage |
-| 81 | Video sharing feed + stories | `diagrams/instagram.excalidraw` (feed fan-out) + object storage |
+| 27 | Disaster recovery | [`diagrams/disaster-recovery.excalidraw`](diagrams/disaster-recovery.excalidraw) | [Preview](diagrams/png/disaster-recovery.png) |
+| 28 | VM / containers | [`diagrams/virtualization-containerization.excalidraw`](diagrams/virtualization-containerization.excalidraw) | [Preview](diagrams/png/virtualization-containerization.png) |
+| 29 | OAuth/OIDC / SSO | [`diagrams/oauth-openid-connect.excalidraw`](diagrams/oauth-openid-connect.excalidraw), [`diagrams/sso.excalidraw`](diagrams/sso.excalidraw) | [Preview](diagrams/png/oauth-openid-connect.png) |
+| 30 | TLS/mTLS | [`diagrams/tls-mtls.excalidraw`](diagrams/tls-mtls.excalidraw) (covered in chapter) | [Preview](diagrams/png/tls-mtls.png) |
+| 31 | URL Shortener | [`diagrams/url-shortener.excalidraw`](diagrams/url-shortener.excalidraw) | [Preview](diagrams/png/url-shortener.png) |
+| 32 | WhatsApp | [`diagrams/whatsapp.excalidraw`](diagrams/whatsapp.excalidraw) | [Preview](diagrams/png/whatsapp.png) |
+| 33 | Twitter | [`diagrams/twitter.excalidraw`](diagrams/twitter.excalidraw) | [Preview](diagrams/png/twitter.png) |
+| 34 | Netflix | [`diagrams/netflix.excalidraw`](diagrams/netflix.excalidraw) | [Preview](diagrams/png/netflix.png) |
+| 35 | Uber | [`diagrams/uber.excalidraw`](diagrams/uber.excalidraw) | [Preview](diagrams/png/uber.png) |
+| 36 | Federation | [`diagrams/federated-database.excalidraw`](diagrams/federated-database.excalidraw) | [Preview](diagrams/png/federated-database.png) |
+| 37 | ESB | [`diagrams/enterprise-service-bus.excalidraw`](diagrams/enterprise-service-bus.excalidraw) | [Preview](diagrams/png/enterprise-service-bus.png) |
+| 38 | Back-of-the-envelope estimation | [`diagrams/back-of-the-envelope.excalidraw`](diagrams/back-of-the-envelope.excalidraw) | [Preview](diagrams/png/back-of-the-envelope.png) |
+| 39 | Unique ID generation (Snowflake) | [`diagrams/unique-id.excalidraw`](diagrams/unique-id.excalidraw) | [Preview](diagrams/png/unique-id.png) |
+| 40 | Bloom filters (probabilistic) | [`diagrams/bloom-filter.excalidraw`](diagrams/bloom-filter.excalidraw) | [Preview](diagrams/png/bloom-filter.png) |
+| 41 | Consensus / leader election / distributed locks | [`diagrams/leader-election.excalidraw`](diagrams/leader-election.excalidraw), [`diagrams/distributed-consensus.excalidraw`](diagrams/distributed-consensus.excalidraw) | [Preview](diagrams/png/leader-election.png) |
+| 42 | Data pipelines (batch & stream) | [`diagrams/pipelines.excalidraw`](diagrams/pipelines.excalidraw) | [Preview](diagrams/png/pipelines.png) |
+| 43 | Multi-region deployment | [`diagrams/multi-region.excalidraw`](diagrams/multi-region.excalidraw) | [Preview](diagrams/png/multi-region.png) |
+| 44 | Notification system | [`diagrams/notification-service.excalidraw`](diagrams/notification-service.excalidraw) | [Preview](diagrams/png/notification-service.png) |
+| 45 | Web crawler | [`diagrams/crawler.excalidraw`](diagrams/crawler.excalidraw) | [Preview](diagrams/png/crawler.png) |
+| 46 | Search autocomplete | [`diagrams/autocomplete.excalidraw`](diagrams/autocomplete.excalidraw) | [Preview](diagrams/png/autocomplete.png) |
+| 47 | Dropbox / file sync | [`diagrams/dropbox.excalidraw`](diagrams/dropbox.excalidraw) | [Preview](diagrams/png/dropbox.png) |
+| 48 | Geohash & quadtree | [`diagrams/geohash-quadtree.excalidraw`](diagrams/geohash-quadtree.excalidraw) | [Preview](diagrams/png/geohash-quadtree.png) |
+| 49 | Ticket booking | [`diagrams/ticketing.excalidraw`](diagrams/ticketing.excalidraw) | [Preview](diagrams/png/ticketing.png) |
+| 50 | Payment flow | [`diagrams/payment-flow.excalidraw`](diagrams/payment-flow.excalidraw) | [Preview](diagrams/png/payment-flow.png) |
+| 51 | Metrics / monitoring | [`diagrams/monitoring.excalidraw`](diagrams/monitoring.excalidraw) | [Preview](diagrams/png/monitoring.png) |
+| 52 | Instagram / photo feed | [`diagrams/instagram.excalidraw`](diagrams/instagram.excalidraw) | [Preview](diagrams/png/instagram.png) |
+| 53 | Search engine | [`diagrams/search-engine.excalidraw`](diagrams/search-engine.excalidraw) | [Preview](diagrams/png/search-engine.png) |
+| 54 | Distributed cache | [`diagrams/distributed-cache.excalidraw`](diagrams/distributed-cache.excalidraw), [`diagrams/caching.excalidraw`](diagrams/caching.excalidraw) | [Preview](diagrams/png/distributed-cache.png) |
+| 55 | TLS / mTLS | [`diagrams/tls-mtls.excalidraw`](diagrams/tls-mtls.excalidraw) | [Preview](diagrams/png/tls-mtls.png) |
+| 56 | ML system design (offline+online) | [`diagrams/ml-system-design.excalidraw`](diagrams/ml-system-design.excalidraw) | [Preview](diagrams/png/ml-system-design.png) |
+| 57 | Recommendation system | [`diagrams/recommendation-system.excalidraw`](diagrams/recommendation-system.excalidraw) | [Preview](diagrams/png/recommendation-system.png) |
+| 58 | RAG / LLM system | [`diagrams/rag-system.excalidraw`](diagrams/rag-system.excalidraw) | [Preview](diagrams/png/rag-system.png) |
+| 59 | Feature store | [`diagrams/feature-store.excalidraw`](diagrams/feature-store.excalidraw) | [Preview](diagrams/png/feature-store.png) |
+| 60 | Video conferencing (WebRTC SFU) | [`diagrams/webrtc-sfu.excalidraw`](diagrams/webrtc-sfu.excalidraw) | [Preview](diagrams/png/webrtc-sfu.png) |
+| 61 | Leaderboard / Top-K | [`diagrams/leaderboard.excalidraw`](diagrams/leaderboard.excalidraw) | [Preview](diagrams/png/leaderboard.png) |
+| 62 | Job scheduler / DAG | [`diagrams/job-scheduler.excalidraw`](diagrams/job-scheduler.excalidraw) | [Preview](diagrams/png/job-scheduler.png) |
+| 63 | Object storage (S3) | [`diagrams/object-storage.excalidraw`](diagrams/object-storage.excalidraw) | [Preview](diagrams/png/object-storage.png) |
+| 64 | Ad serving / auction | [`diagrams/ads-system.excalidraw`](diagrams/ads-system.excalidraw) | [Preview](diagrams/png/ads-system.png) |
+| 65 | TCP deep dive (3-way handshake, congestion) | [`diagrams/tcp-congestion-control.excalidraw`](diagrams/tcp-congestion-control.excalidraw), [`diagrams/tcp-udp.excalidraw`](diagrams/tcp-udp.excalidraw) | [Preview](diagrams/png/tcp-congestion-control.png) |
+| 66 | Distributed tracing | [`diagrams/distributed-tracing.excalidraw`](diagrams/distributed-tracing.excalidraw) | [Preview](diagrams/png/distributed-tracing.png) |
+| 67 | API gateway / BFF (case study) | [`diagrams/api-gateway.excalidraw`](diagrams/api-gateway.excalidraw) | [Preview](diagrams/png/api-gateway.png) |
+| 68 | Event-driven order (outbox + SAGA) | [`diagrams/event-order.excalidraw`](diagrams/event-order.excalidraw) | [Preview](diagrams/png/event-order.png) |
+| 69 | Time-series database | [`diagrams/time-series.excalidraw`](diagrams/time-series.excalidraw) | [Preview](diagrams/png/time-series.png) |
+| 70 | Real-time analytics dashboard | [`diagrams/analytics.excalidraw`](diagrams/analytics.excalidraw) | [Preview](diagrams/png/analytics.png) |
+| 71 | Collaborative editor (OT/CRDT) | [`diagrams/collab-editor.excalidraw`](diagrams/collab-editor.excalidraw) | [Preview](diagrams/png/collab-editor.png) |
+| 72 | Hotel / room booking | [`diagrams/hotel-booking.excalidraw`](diagrams/hotel-booking.excalidraw) | [Preview](diagrams/png/hotel-booking.png) |
+| 73 | Food delivery | [`diagrams/food-delivery.excalidraw`](diagrams/food-delivery.excalidraw) | [Preview](diagrams/png/food-delivery.png) |
+| 74 | Social graph | [`diagrams/social-graph.excalidraw`](diagrams/social-graph.excalidraw) | [Preview](diagrams/png/social-graph.png) |
+| 75 | Realtime presence | [`diagrams/presence.excalidraw`](diagrams/presence.excalidraw) | [Preview](diagrams/png/presence.png) |
+| 76 | Live streaming chat | [`diagrams/live-chat.excalidraw`](diagrams/live-chat.excalidraw) | [Preview](diagrams/png/live-chat.png) |
+| 77 | Digital wallet / UPI | [`diagrams/wallet.excalidraw`](diagrams/wallet.excalidraw) | [Preview](diagrams/png/wallet.png) |
+| 78 | E-commerce platform | [`diagrams/ecommerce.excalidraw`](diagrams/ecommerce.excalidraw) | [Preview](diagrams/png/ecommerce.png) |
+| 79 | CI/CD pipeline | [`diagrams/ci-cd.excalidraw`](diagrams/ci-cd.excalidraw) | [Preview](diagrams/png/ci-cd.png) |
+| 80 | Pastebin / code sharing | [`diagrams/url-shortener.excalidraw`](diagrams/url-shortener.excalidraw) (TLD approach) + object storage | [Preview](diagrams/png/url-shortener.png) |
+| 81 | Video sharing feed + stories | [`diagrams/instagram.excalidraw`](diagrams/instagram.excalidraw) (feed fan-out) + object storage | [Preview](diagrams/png/instagram.png) |
 
 
 To extend the gallery: export any new diagram to `diagrams/<topic>.excalidraw` and add a row here.
 
-> **Note on embedded images in this README:** the concept chapters embed PNG diagrams hosted from the reference course. If any image is slow to load, open the matching `.excalidraw` file locally — it contains the same diagram as structured JSON you can re-render in Excalidraw.
+> **Note on embedded images in this README:** the concept chapters embed PNG diagrams hosted from the reference course, and the case-study chapters embed locally-rendered PNGs from `diagrams/png/`. To edit any diagram, open the matching `.excalidraw` file in Excalidraw — it contains the same drawing as structured JSON you can re-render.
 
 # About the Author
 
