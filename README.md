@@ -2,11 +2,13 @@
 
 A comprehensive, complete guide to system design concepts, architecture patterns, and interview preparation for top MNCs and FAANG companies.
 
-_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 23 fully-worked case studies (28 total), an AI/ML & modern-systems chapter (recommendation, RAG/LLM, feature store, WebRTC, leaderboard, job scheduler, object storage, ads), an interview answering framework, a mock run-through, a question bank, and 70+ Excalidraw diagrams._
+_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 23 fully-worked case studies (28 total), an AI/ML & modern-systems chapter (recommendation, RAG/LLM, feature store, WebRTC, leaderboard, job scheduler, object storage, ads), a formulas & drills reference (cheat-sheet, estimation drills, TCP deep dive, distributed tracing, failure playbook), an interview answering framework, a mock run-through, a question bank, and 72+ Excalidraw diagrams._
 
 > **Goal**: Master system design fundamentals and ace technical interviews at top tech companies — from basic networking to designing systems at Google/Amazon/Netflix scale, including AI/ML and 2026-era interview topics.
 
 > **How to study:** See the [How to use this course (roadmap)](#how-to-use-this-course-roadmap) right after the table of contents.
+
+
 
 # Table of contents
 
@@ -120,6 +122,12 @@ _Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpr
   - [Case Study: Distributed Job Scheduler](#case-study-distributed-job-scheduler)
   - [Case Study: Object Storage (S3)](#case-study-object-storage-s3)
   - [Case Study: Ad Serving System](#case-study-ad-serving-system)
+- **Chapter IX (Formulas, Deep Dives & Drills)**
+  - [System Design Formula Cheat-Sheet](#system-design-formula-cheat-sheet)
+  - [Estimation Drills: Fully Worked Practice Problems](#estimation-drills-fully-worked-practice-problems)
+  - [Deep Dive: TCP, Congestion, and Flow Control](#deep-dive-tcp-congestion-and-flow-control)
+  - [Distributed Tracing and Observability](#distributed-tracing-and-observability)
+  - [Failure Handling and Degradation Playbook](#failure-handling-and-degradation-playbook)
 - **Appendix (Practice & Reference)**
   - [Appendix: A Full Mock Interview Run-Through (URL Shortener)](#appendix-a-full-mock-interview-run-through-url-shortener)
   - [Question Bank (Master List)](#question-bank-master-list)
@@ -143,7 +151,8 @@ This README is a complete, self-paced course. There is a recommended order:
 | 4 | Production systems | Geohash/Quadtree, Circuit Breaker, Rate Limiting, Service Discovery, SLO/SLI, DR, VMs/Containers, OAuth/SSO/TLS | You can talk reliability, security and scale |
 | 5 | Advanced building blocks | Back-of-envelope, Unique IDs, Bloom filters, Consensus/Locks, Pipelines, Reliability, Idempotency, Multi-region | You can reason about the hard parts |
 | 6 | Interview skills | System Design Interviews (framework), How-to-Answer, Mock run-through | You can perform the interview dance |
-| 7 | Case studies | 5 deep + 15 solved cases + Question Bank drills | You have pattern memory for every classic question |
+| 7 | Case studies | 5 deep + 15 solved + 8 AI cases | You have pattern memory for every classic question |
+| 8 | Master reference | Formula cheat-sheet, worked estimation drills, TCP deep dive, distributed tracing, failure playbook | Numbers + failure handling become second nature |
 
 **Suggested pace:** 1-2 phases/week; repeat phase 7 twice — once reading, once reproducing on a whiteboard. See the FAANG Interview Guide at the end for study plans.
 
@@ -7147,7 +7156,7 @@ App layer → [cache client/library → consistent-hash ring → cache nodes]
   - **Discriminative / supervised**: input → label/score (fraud, ranking). Input features come from data store.
   - **Generative / LLM**: tokens in → tokens out. Runs on GPU, expensive, adds latency + context management.
 
-- **Components of an ML system ("the ML pipeline"):**
+- **Components of /ML systems ("the ML pipeline"):**
   - Data / **feature store** (fresh + historical features)
   - **Training pipeline** (data prep, training, eval, model registry)
   - **Model serving** (inference endpoint, batching, GPU/CPU sizing, canary)
@@ -7739,6 +7748,409 @@ External path: RTB exchange bridge; optional reserve/priority deal floors
 ## Diagram
 `diagrams/ads-system.excalidraw`
 
+# System Design Formula Cheat-Sheet
+
+> **Purpose:** every number and formula you need **cold** for back-of-the-envelope estimation. Memorize the "must-know" tables, then apply them in the worked drills that follow.
+
+## 1. Units and prefixes (know instantly)
+
+| Prefix | Decimal | Meaning |
+|---|---|---|
+| KB | 10^3 | 1,000 bytes |
+| MB | 10^6 | 1,000 KB |
+| GB | 10^9 | 1,000 MB |
+| TB | 10^12 | 1,000 GB |
+| PB | 10^15 | 1,000 TB |
+
+- 1 ASCII char = 1 byte; a UTF-8 char is up to 4 bytes. **8 bits = 1 byte** (bits vs bytes trip people up in bandwidth math).
+- Always work in powers of 10 (not 1024) for interviews to keep numbers round.
+
+## 2. Latency numbers every engineer memorizes
+
+| Operation | Latency |
+|---|---|
+| L1 / L2 cache | 1-7 ns |
+| Main memory (RAM) | ~100 ns |
+| SSD random read | ~150 us |
+| HDD (hard disk) random read / seek | ~10 ms |
+| Network round trip (same datacenter) | ~0.5 ms |
+| Network round trip (cross-region / internet) | ~50-150 ms |
+| TLS handshake extra | ~1-2 RTT |
+| Indexed database query | ~1 ms |
+
+**Golden ratios to quote:** memory is ~1000x faster than a disk seek; a disk seek is ~1000x slower than RAM. Same-DC round trip ~0.5 ms; internet round trip ~50-150 ms.
+
+## 3. The estimation workflow (memorize the order)
+
+```
+1. Total users      (choose a reasonable number for the company's scale)
+2. DAU              = total users x 20-30%
+3. Requests per user per day   (justify: feed 100-250, chat 10-60, search 5-30)
+4. Average QPS      = DAU x requests_per_user / 86,400
+5. Peak QPS         = average QPS x 3-5  (show you know peak vs average)
+6. Storage          = write QPS x 86,400 x avg row size x retention
+7. Bandwidth        = QPS x avg bytes per response
+8. Node / cache count based on the above
+```
+
+**Worked example:** 200M DAU, 100 requests/user/day →
+avg QPS = 200e6 x 100 / 86,400 ~= 231k QPS → peak ~700k QPS.
+
+## 4. QPS unit translations (instant recall)
+
+| Daily requests | QPS |
+|---|---|
+| 1M / day | ~12 QPS |
+| 10M / day | ~116 QPS |
+| 100M / day | ~1,157 QPS |
+| 1B / day | ~11,574 QPS |
+
+Rule to memorize: **1M requests/day is roughly 12 QPS; 1B requests/day is roughly 11-12k QPS.**
+
+## 5. Storage math
+
+```
+rows/day = write QPS * 86,400
+storage/day = rows/day * avg row size
+storage/year = storage/day * 365
+```
+
+**Example (the classic):** 1M writes/day at 1 KB = 1 GB/day = ~365 GB/year. Easy anchor.
+**Example (large):** 100M new rows/day at 100 bytes = 10 GB/day ~= 3.65 TB/year.
+
+## 6. Bandwidth formulas
+
+```
+bytes/sec = QPS * avg response bytes
+Gbps      = bytes/sec * 8 / 1e9
+```
+
+**Example:** 1M QPS * 200 bytes = 200 MB/s = 1.6 Gbps avg (~5 Gbps peak). For video (Netflix): 300 Mbps per stream * concurrent viewers — streaming dominates.
+
+## 7. Node / machine count
+
+```
+nodes_needed = peak_QPS / per-node_capacity
+```
+- A reasonable per-node capacity quote: 500-5,000 req/s depends; safer to say "~1k QPS on a commodity node behind a cache" then make reserves. For storage: nodes = total_bytes / per-disk-TB with a replication factor multiplier.
+- Always add: "then x2-3 for redundancy/RF."
+
+## 8. Cache sizing
+
+```
+cache_size = hot_data_footprint (top 5-20% hosts most requests)
+```
+- Typical cache hit ratio: feed/text 90-98%+, API 85-95%.
+- Multi-level: per-host local (GB), shared Redis (10s-100s GB), CDN edge.
+- "If 95% of reads hit cache, DB sees 5% of read QPS" — that's how you size DB read capacity.
+
+## 9. Replication & consistency
+
+- **Replication factor (RF) = 3** typical.
+- **Quorum: R + W > N** (e.g., N=3 with W=2/R=2) gives consistent + durable.
+- RF=3 duplicates storage x3 and lets you survive 2 concurrent failures of copies.
+
+## 10. Availability (the nines) — memorize this table
+
+| Availability | Downtime / year | Downtime / month |
+|---|---|---|
+| 99% | 3.65 days | 7.3 hours |
+| 99.9% | 8.76 hours | 43 min |
+| 99.99% | 52.5 min | 4.4 min |
+| 99.999% | 5.26 min | 26 sec |
+| 99.9999% | 31.5 sec | 2.6 sec |
+
+## 11. Ballpark throughput numbers
+
+| Component | Typical |
+|---|---|
+| Single PostgreSQL / MySQL node | ~1k-10k writes/s, 10k-100k cached reads/s |
+| Redis / Memcached | ~100k-1M ops/s per node |
+| Kafka partition | ~10k-50k msgs/s |
+| CDN edge node | hits served in ms, effectively unbounded scale |
+
+## 12. What you must be able to do from memory
+
+1. DAU -> QPS -> peak QPS.
+2. QPS * bytes -> MB/s -> Gbps.
+3. Rows/day -> GB -> TB/year.
+4. QPS -> node count with x2-3 for redundancy.
+5. Quote the nines table and the latency numbers.
+6. Sanity check every answer with "does this need a distributed system?" rule.
+
+## Diagram for this chapter
+
+`diagrams/back-of-the-envelope.excalidraw` (see the estimation chapter).
+
+# Estimation Drills: Fully Worked Practice Problems
+
+> Use the Formula Cheat-Sheet first. Each drill below shows the full assumption chain and arithmetic you would reproduce on a whiteboard.
+
+## Drill 1: URL Shortener sizing
+
+**Ask:** 100M registered users, ~10M DAU. Each user shortens 2 URLs/day, each shortened URL is then read ~10 times.
+
+1. **Write QPS:** 10M DAU x 2 = 20M shortens/day → 20e6 / 86,400 ≈ **230 writes/s** (peak ~700).
+2. **Read QPS:** 20M new URLs/day x 10 reads = 200M reads/day → 200e6 / 86,400 ≈ **2,300 reads/s** (peak ~7k).
+3. **Storage:** ~20M rows/day; 1 KB per row (long URL + slug + metadata) → ~20 GB/day ≈ **7 TB/yr**. Plus indexes.
+4. **Cache:** reads are hot (recent URLs) — Redis over the hottest 80%, cutting DB read QPS to ~20%.
+5. **Nodes:** 2-3 app servers, 1 primary + 1 replica Postgres, 1 Redis cluster. Tiny — that is the correct answer.
+
+## Drill 2: Chat messaging (WhatsApp-style)
+
+**Ask:** 500M users, 300M DAU, each user sends ~40 messages/day.
+
+1. **Writes:** 300M x 40 = 12B msgs/day → 12e9 / 86,400 ≈ **139k writes/s** (peak ~420k).
+2. **Storage:** 12B msgs x ~200 B avg (text) = 2.4 TB/day ≈ **~875 GB/yr; say ~1 PB/yr** with metadata and a 4.3x working factor.
+3. **Bandwidth (reads/fan-out):** a message must be pushed/delivered to ~2 recipients → ~280k egress msgs/s x 200 B ≈ **56 MB/s avg ≈ ~450 Gbps peak** (media doubles it — use CDN).
+4. **Nodes:** delivery fleet + Kafka-like broker; DB is to be sharded heavily (>1 PB/year). This is the "why you need a broker + sharding" progression.
+
+## Drill 3: Video streaming (Netflix-style)
+
+**Ask:** 500M registered, 100M DAU, each active user streams 2 hours/day at average 2 Mbps.
+
+1. **Concurrent streams:** if peak fraction of DAU is 40% watching at once → 100M x 0.4 = **40M concurrent streams** (peak).
+2. **Egress bandwidth:** 40M x 2 Mbps = **8 Tbps (!!)**. This number decides the entire architecture: CDN at the edge, caching viral titles, adaptive bitrate, regional peering.
+3. **Storage:** 100 new titles/day = long-form, ~1.5 GB/hr per quality; average 2h, 3 qualities → 100 x 2 x 3 x ~2 GB ≈ 1.2 TB/day ≈ **~440 TB/yr**... adjust with compression → "we'll quote per-bucket".
+4. **Sanity to surface:** "This is why they use CDN and don't serve from a single DC — the network is the bottleneck, not compute."
+
+## Drill 4: High-write database feature
+
+**Ask:** train feature: 10M writes/hour for a KV claims store, avg 500 B.
+
+1. **QPS:** 10e6 / 3600 ≈ **~2,800 writes/s**.
+2. **Storage/day:** 10M x 24h... wait — 10M writes **per hour**: 24h x 10e6 = 240M rows/day x 500 B = **120 GB/day ≈ ~43 TB/yr**. With RF 3 and 10 years of retention → ~1.3 PB → definitely sharded.
+3. **Node math:** 2,800 writes/s is comfortably one node, but 240M rows/day means **you outgrow disk**; conclusion — "shard by key, use a KV (Dynamo-DB style), RF 3". Great example of QPS being fine while storage drives design.
+
+## The 5 rules of thumb (memorize for every useful)
+
+1. **Round ruthlessly:** 100M not 93M; 3x not 3.7x.
+2. **Chain units:** users → DAU → requests/day → QPS → peak QPS (x3).
+3. **Always show peak = avg x 3** and "plus headroom".
+4. **Convert instantly:** 1M/day ≈ 12 QPS; 1B/day ≈ 12k QPS.
+5. **Check feasibility at the end:** "is this a reasonable system?" — a small answer is usually correct.
+
+## Diagram for this chapter
+
+`diagrams/back-of-the-envelope.excalidraw`
+
+# Deep Dive: TCP, Congestion, and Flow Control
+
+> The original course covers TCP vs UDP at the basics level. This deep-dive gives the interview-grade detail: how a connection is established, how the network stays reliable, and how congestion control works — the things you'll actually discuss in FAANG networking-ish (or "explain TCP three-way handshake") questions and that explain why distributed systems behave the way they do.
+
+## 1. The TCP header (what actually travels)
+
+| Field | Purpose |
+|---|---|
+| Source/Destination ports | 16-bit each, demux by sockets |
+| Sequence number (32 bits) | byte offset of first data byte in this segment |
+| Acknowledgment (ACK) | next byte the receiver expects |
+| SYN / ACK / FIN / RST flags | setup, acknowledgement, teardown, reset |
+| Window Size | receiver's available buffer (flow control) |
+| Checksum | integrity check |
+
+## 2. Connection establishment: three-way handshake
+
+```
+Client                                 Server
+  |-------- SYN (seq=x) -------->|
+  |<------ SYN+ACK (seq=y, ack=x+1)---------|
+  |-------- ACK (seq=x+1, ack=y+1)--------->|
+  |   connection established        |
+```
+
+- Why 3 steps? Because both sides must agree on ISN (initial sequence numbers) and the client must prove it can, and gets, reachability — 2-way is used if the server already knows the client (TCP fast open).
+- **What is a static sequence starting values** — initial sequence numbers are random to avoid hijacking.
+
+## 3. Teardown: the four-way FIN dance
+
+```
+Active closer: FIN -> passive ACK -> passive FIN -> active ACK
+```
+- Also: **RST** kills instantly (used when one side crashes), and half-close allows data in one direction after FIN.
+
+## 4. Reliable delivery mechanisms (the "guaranteed" part)
+
+- **Sequence + ACK:** every byte numbered; receiver ACKs the next byte hoped for = cumulative.
+- **Retransmission on:** (a) timeout (RTO) — exponential backoff, or (b) fast retransmit — 3 duplicate ACKs trigger retransmit before RTO expires.
+- **Checksum** — detects corruption; segment dropped and silently waits for sender's timeout/retransmit.
+- **Ordering:** receiver buffering re-assembles the byte system in order.
+
+## 5. Flow control (receiver window)
+
+- Sender limited by **receive window (rwnd)** advertised by the receiver.
+- `max bytes in flight = min(cwnd, rwnd)`.
+- If receiver is busy, `rwnd=0`; as the window opens, sender gets a probe (persist timer).
+
+## 6. Congestion control (shared-path fairness)
+
+The sender self-adapts *loss* signals to not starvation the network:
+
+- **Slow start:** cwnd starts small (1-10 MSS; RFC 5681 says 10), **doubles every RTT** (exponential) until:
+- **Ssthresh** hit → **congestion avoidance**: cwnd grows by ~1 MSS per RTT (linear).
+- **On loss (3 dup ACK):** fast retransmit + fast recovery: cwnd = ssthresh; but on RTO timeout: cwnd = 1 MSS (back to slow start).
+- Effect: a "knee" — probing, backing off when the network saturates.
+
+**Growth curve (memorize sequence):**
+```
+cwnd
+  |__/______/~                                    (logarithmic growth in slow start,
+  |      fast ramp-up                                    linear in congestion-avoid)
+  |                            ssthresh line
+  |--------- RTT axis
+```
+
+- **Why it matters in systems interviews:** every bullet on server/CLB/networks assumes TCP back-off; understanding "receive window vs congestion window" answers a lot of load-balancer questions.
+
+## 7. TCP throughput formula (the one you'll be asked)
+
+For a single connection, the approximate bottleneck with loss-prone networks:
+
+```
+Throughput <=  MSS * cwnd / RTT   (bound by window)
+With loss-periodic approx (rough):  Throughput = MSS / (RTT * sqrt(p))
+```
+
+Where `MSS` = max segment size (~1460 B typical), `RTT` = round-trip time, `p = packet loss rate`.
+
+**Interview answer:** "A single TCP connection can be bounded by bandwidth-delay; use parallel connections / multiple flows for large transfers."
+
+## 8. TCP vs UDP recap in one line
+
+- **TCP:** connected, ordered, reliable: WWW, API, chat.
+- **UDP:** datagram, unordered, best-effort: VOIP/live video, DNS, QUIC base.
+
+## 9. QUIC (the modern upgrade, know the one-liner)
+
+- Runs over UDP, built-in TLS 1.3, avoids head-of-line blocking by multiple streams in one connection, and much faster first RTT establishment (0-RTT for resumption).
+- Used by HTTP/3 — places in the "would you choose TCP or UDP?" question.
+
+## Diagram for this chapter
+
+`diagrams/tcp-congestion-control.excalidraw` (downloaded/renamed from the working copy) + base `diagrams/tcp-udp.excalidraw`.
+
+# Distributed Tracing and Observability
+
+> A systems-design (and debugging-reality) topic: how do you find which service caused a slow request across 50 microservices? Observability = logs + metrics + traces. This chapter gives the traces system design.
+
+## 1. The three pillars
+
+| Pillar | Question answered | Example |
+|---|---|---|
+| Logs | What happened at a point? | errors, full events |
+| Metrics | What is the rate/level? | QPS, error rate, p95 latency, SLO |
+| Traces | What is the full journey of one request? | spans across services |
+
+## 2. Core concepts: spans and trace context
+
+- **Trace:** the whole journey of one user request.
+- **Span:** one unit of work (HTTP call, DB query, wait). Has name, start/end, status, attributes, and child spans.
+- **Trace context propagation:** a `trace_id` + `span_id` + flags are pushed through HTTP headers (W3C `traceparent`), message queues, or in the thread-local context, so every hop can log the same `trace_id`.
+- **Sampling:** store only a fraction (e.g., 1-5%) of traces at scale — "this trace cost money, so sample head-of-Trace vs rate-limit in-transit" (live), or tail-based sampling (collect all, only store/emit the interesting/slow ones).
+
+## 3. Architecture (the classic diagram)
+
+```
+[Client] -> [Gateway] -> [Service A] -> [Service B] -> [DB]
+                |              |            |
+              trace_context propagated via headers
+      Each service emits spans to a Collector (sidecar/agent)
+                                     |
+                             [Trace Collector / Buffer]
+                                     |
+                   [Trace Storage + Query backend]  ->  [UI / Dashboard]
+```
+
+- **Collection:** OpenTelemetry agent (sidecar) captures spans locally, batches them, sends async. Avoids slowing the hot path.
+- **Storage:** sampled traces in a trace DB (e.g., Jaeger/Cassandra-compatible, ClickHouse, or a ClickHouse-based store); metrics in a time-series DB (e.g., Prometheus) with low cardinality.
+- **Correlation:** alert on metrics; when an alert fires (latency+error), pivot to the matching trace one (filter by timestamp + labels).
+
+## 4. Design decisions you must justify
+
+1. **Sampling rate:** 100% for errors/critical; 1-5% for normal traffic. Tail-based sampling = keep what you care about.
+2. **Downstream overhead:** propagate context, keep trace-header latency < 1ms by using in-process and UDP transport.
+3. **Cardinality problem:** metrics cardinality explodes with unique user IDs → keep metric labels to small sets; traces handle the per-request detail.
+4. **Storage cost:** this is the reason sampling + TTL exist. 1e6 spans/day x 500 B = 500 MB/day — grows fast.
+5. **SLO/SLI tie-in:** p95 latency SLI comes from this exact data.
+
+## 5. The interview-ready pattern summary
+
+- **"How would you debug a slow API?"**: start at metrics (which service is slow?) → open that trace → find the specific span (DB vs external call) → look at attributes (cache hit/miss, timeout). 
+- **"How to know if we meet SLAs?"**: aggregate traces into latency distributions (p50/p95/p99) per service + per endpoint + SLO error budget.
+
+## Diagram for this chapter
+
+`diagrams/distributed-tracing.excalidraw`
+
+# Failure Handling and Degradation Playbook
+
+> A fault-tolerance reference: what breaks, how to detect it, and how the system keeps serving when a component fails. Complements the Reliability chapter and the "Bottlenecks & follow-ups" sections of every case study.
+
+## 1. Failure taxonomy (know your species)
+
+| Failure type | Example | Detection |
+|---|---|---|
+| Crash / process death | node down, OOM | heartbeats, LB health checks |
+| Network partition | 2 nodes can't talk (split-brain) | timeouts, quorum demands |
+| Latency spike / partial failure | hangs, corrupted partial write | timeouts + latency budgets |
+| Straggler | slow node stalls a fan-out | tail-latency bounding (hedged requests) |
+| Hot spot / skew | one shard takes 90% load | per-shard QPS metrics |
+| Dependency outage | DB/queue/cache dies | circuit breaker |
+| Slow client | connection hogging | max-conns, timeouts |
+
+## 2. Detection fundamentals
+
+- **Health checks / heartbeats** (TCP, HTTP /healthz): nodes scale-front.
+- **Timeouts everywhere** — external calls always bounded (e.g., 100ms-3s) and fail fast.
+- **Retry + idempotency:** retries only safe when the operation is idempotent; protect the downstream.
+- **Circuit breaker:** after N consecutive failures, open the circuit (fail fast) for a probe period (half-open) — protects a struggling dependency.
+- **Backpressure:** when consumers can't keep up, buffer (queue) or reject slowing the producer.
+
+## 3. Degradation playbook by scenario
+
+| Scenario | What you allow degradation |
+|---|---|
+| Cache dies | DB still answers (slower); alert; don't retry storm |
+| One DB replica down | reads route to healthy; primary writes fine |
+| Kafka/queue down | producers buffer to "outbox"/files; replay later |
+| Feature store down | serve last-known features + default model, no recall |
+| Search down | fall back to widened DB scan or show cached results |
+| Media registry down | degrade to best-effort path; log miss, replay later |
+
+The consistent sentence: **"degraded fetches, no hard failure; log the miss."**
+
+## 4. The two most-asked failures in interviews
+
+### (a) Crash of a stateful database node (with replication)
+
+- One primary DB dies. Steps: keep a standby with synchronous replication (synchronous has a durability benefit but slower writes; async has a small loss window on failover). Automated failover promotes the replica, reprovisions from the newest log, keeps replicas up. Then recovery: replication catches up, DNS/LB flips traffic to the new primary, monitor.
+- **Tradeoff to mention:** synchronous (durable, slower writes) vs asynchronous (fast, small loss window on failover) — and "quorum" (e.g., N=3 W=2).
+
+### (b) A microservice failure
+- Logic in Service B crashes / hangs. Retry only a limited number of times (2-3) with backoffs; expose a circuit breaker; fall back to cached data; inform the load balancer to drain the instance.
+- Typical throughput falls but availability is preserved — other services see graceful degradation, not failure.
+
+## 5. The anti-patterns (explicitly avoid — interview points)
+
+- **Retry storm:** all clients retry at once after outage → equal amplification. Mitigate: jitter, exponential backoff, global retry budgets (e.g., 1% of capacity reserved).
+- **Thundering herd on a cold cache:** thousands refill the same key → use `stale-while-revalidate` or a single waiter (entry mutex).
+- **Fail without timeout:** connection that never terminates → thread leak / stuck stack. Always set limits.
+- **Dogpile on DB after cache invalidate** — resource deadlock.
+
+## 6. Rules checklist (memorize for every design)
+
+1. Name the failure you're protecting against (crash, network, burst).
+2. Give the detection (timeout/heartbeat/circuit).
+3. Describe graceful fallback (cache/read-replica/decrease QoS) —*no hard failure*.
+4. Give recovery/rollback (health recheck, drained node re-add).
+5. Mention decimals: ~x3 RF, p95 target, SLO budget.
+
+> Same content as the "Bottlenecks & follow-ups" + "How to say it" sections of every case study — use it as the universal template.
+
+## Diagram for this chapter
+
+`diagrams/disaster-recovery.excalidraw` (base failure diagram) + `diagrams/circuit-breaker.excalidraw`.
+
 # Appendix: A Full Mock Interview Run-Through (URL Shortener)
 
 A condensed 25-minute simulation to show *how* a real answer sounds. Read it out loud, then grade yourself with the rubric in `# How to Answer a System Design Interview`.
@@ -7830,6 +8242,9 @@ Higher-freq in interviews you should drill without looking:
 - Design a Hotel/Room Booking (ticketing variant)
 - Design a Logistics / Supply route optimizer (Uber + proximity combined)
 - Design a Realtime Presence system (WebSocket + Redis + sticky sessions)
+- Design a Distributed Tracing platform (see the Tracing chapter as template)
+- Do a full back-of-the-envelope drill on a product (see Formula Cheat-Sheet + Estimation Drills) — this is required in almost every round
+- Explain TCP three-way handshake + congestion control on a whiteboard (see TCP deep dive)
 
 ## Company-to-question cheat-sheet (from 2026 reports)
 
@@ -7919,6 +8334,8 @@ All diagrams in this course are Excalidraw files in the `diagrams/` folder. To v
 | 62 | Job scheduler / DAG | `diagrams/job-scheduler.excalidraw` |
 | 63 | Object storage (S3) | `diagrams/object-storage.excalidraw` |
 | 64 | Ad serving / auction | `diagrams/ads-system.excalidraw` |
+| 65 | TCP deep dive (3-way handshake, congestion) | `diagrams/tcp-congestion-control.excalidraw`, `diagrams/tcp-udp.excalidraw` |
+| 66 | Distributed tracing | `diagrams/distributed-tracing.excalidraw` |
 
 
 To extend the gallery: export any new diagram to `diagrams/<topic>.excalidraw` and add a row here.
