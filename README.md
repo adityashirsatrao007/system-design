@@ -116,6 +116,19 @@ _Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpr
   - [Case Study: Photo App (Instagram)](#case-study-photo-app-instagram)
   - [Case Study: Search Engine](#case-study-search-engine)
   - [Case Study: Distributed Cache](#case-study-distributed-cache)
+  - [Case Study: API Gateway](#case-study-api-gateway)
+  - [Case Study: Event-Driven Order Pipeline (Outbox + SAGA)](#case-study-event-driven-order-pipeline-outbox-saga)
+  - [Case Study: Time-Series Database](#case-study-time-series-database)
+  - [Case Study: Real-Time Analytics Dashboard](#case-study-real-time-analytics-dashboard)
+  - [Case Study: Collaborative Editor (Google Docs)](#case-study-collaborative-editor-google-docs)
+  - [Case Study: Hotel / Room Booking (Airbnb / Booking.com)](#case-study-hotel-room-booking-airbnb-bookingcom)
+  - [Case Study: Food Delivery (Ola, Zomato, DoorDash)](#case-study-food-delivery-ola-zomato-doordash)
+  - [Case Study: Social Graph Service](#case-study-social-graph-service)
+  - [Case Study: Realtime Presence (Who is online now)](#case-study-realtime-presence-who-is-online-now)
+  - [Case Study: Live Streaming Chat & Real-Time Polls (Twitch/YouTube)](#case-study-live-streaming-chat-real-time-polls-twitchyoutube)
+  - [Case Study: Payment / Digital Wallet & UPI](#case-study-payment-digital-wallet-upi)
+  - [Case Study: E-Commerce Platform (Amazon / Shopify-style)](#case-study-e-commerce-platform-amazon-shopify-style)
+  - [Case Study: CI / CD Pipeline](#case-study-ci-cd-pipeline)
 - **Chapter VIII (AI/ML & Modern Systems)**
   - [AI/ML Systems Design Foundations](#aiml-systems-design-foundations)
   - [Case Study: Recommendation System (Netflix)](#case-study-recommendation-system-netflix)
@@ -7147,6 +7160,822 @@ App layer → [cache client/library → consistent-hash ring → cache nodes]
 ## Diagram
 `diagrams/caching.excalidraw`.
 
+# Case Study: API Gateway
+
+## What is it?
+A single entry point for all client traffic in front of many backend microservices. It handles **routing, composition, authentication, rate limiting, and protocol translation** so backend services stay simple and consistent.
+
+## How to approach
+1. Clarify scope: is it just routing (L7 reverse proxy) or does it also do auth, rate limiting, request/response transformation, and aggregation (BFF)?
+2. State the two design axes: **where** the gateway sits (edge vs service mesh) and **what** it does (routing vs full security + aggregation).
+3. Draw: Client → API Gateway → (auth + rate-limit + transform) → Services. Emphasize that the gateway is on the hot path — keep it thin and stateless.
+
+## Requirements
+- (F) Route requests to the right service based on path/host.
+- (F) Enforce auth (JWT/OIDC) and rate limits; optionally aggregate multiple backend calls into one response.
+- (N) Low added latency (< 5 ms p99); horizontal scaling (stateless, config-driven); zero-downtime config/route updates; observability.
+- (E) TLS termination, request/response transforms, WebSocket upgrade, canary traffic splits.
+
+## Estimation
+- e.g., 200k RPS aggregate across all APIs -> 20-40 gateway instances on ~4 cores each (2-4 k RPS/instance). No state, so add instances freely behind a global LB.
+- Each request crosses the gateway exactly once; cache JWKS + permission decisions in-memory to keep auth cheap (~1 ms).
+
+## Data model
+- Route table (config): `pathPrefix -> service:port`, matching rules (exact/prefix/regex).
+- In-memory: JWT verification keys, local rate-limit shards, circuit-breaker state per dependency.
+- For sticky features (WebSocket), a session map routes back to the same backend instance.
+
+## API design (the gateway's own surface)
+```
+Client -> GET /api/orders           (gateway -> orders_svc)
+Client -> GET /api/orders/:id/recmd (gateway fans out to 3 services + merges)
+Errors: 401 (auth), 429 (rate limit), 503 (circuit open)
+Gateway-reserved routes: /__health, /__config/version
+```
+
+## High-level design
+```
+Client -> [Global LB] -> [API Gateway (stateless, many replicas)]
+                             |-- route table (pushed config)
+                             |-- auth: JWT verify / IdentitySvc (cached)
+                             |-- rate limit: Redis token bucket
+                             +-- forward -> Orders / Payments / Catalog ...
+```
+Gateways share configuration from a config service; each replica is stateless, so scaling = more pods behind the LB.
+
+## Detailed design
+- **Routing:** exact/prefix match against route table; unknown paths -> 404. Weighted routing for canary (5% to v2).
+- **Auth:** validate JWT signature + expiry locally (no round trip), check scopes, forward user id to backend headers.
+- **Rate limiting:** token bucket per (API key, endpoint); Redis Lua for atomic check-and-consume; write `X-RateLimit-Remaining`.
+- **Aggregation/BFF:** one endpoint fans out to 2-3 services with concurrency and merges (saves mobile clients round trips).
+- **Failure handling:** circuit breaker per service (fail fast), timeouts + retries with idempotency headers, degrade with partial response + `X-Partial-Result`.
+- **Observability:** propagate `request_id`, access logs (latency, status, target), tracing span per downstream call.
+
+## Bottlenecks & follow-ups
+- "Why not have clients call services directly?" -> auth + rate-limit repeated everywhere, versioning, aggregation for mobile.
+- "Gateway is a single point of failure?" -> stateless + N replicas + no session in gateway; config updates async (never blocking).
+- "Too slow to compose many calls?" -> safe-GET caching at the edge, or split BFFs per client type.
+
+## How to say it in the interview (script)
+> "I'll put a stateless API gateway at the edge — it routes by path, verifies the JWT locally with cached keys, applies Redis token-bucket rate limits, and fans out a few reads with concurrency for the mobile client. It's the only place that holds a route table and auth config, so backends stay simple. Being stateless, I scale it horizontally under an internal LB, and I add per-service circuit breakers and request IDs so one slow backend can't take down the whole edge."
+
+## Diagram
+`diagrams/api-gateway.excalidraw`.
+
+# Case Study: Event-Driven Order Pipeline (Outbox + SAGA)
+
+## What is it?
+An order system that must update its own state and notify other services (inventory, payment, shipping) reliably — without coupling or data loss. Two named problems: the **dual-write problem** (DB + separate event bus) and **distributed transactions** (multiple services must all succeed or be undone).
+
+## How to approach
+1. Frame it: "I need atomicity between the order row and the event that announces it, and end-to-end consistency across services."
+2. Solve the dual-write problem with the **outbox pattern** — write order + outbox event in the same DB transaction.
+3. Solve cross-service consistency with a **SAGA** — each service does a local transaction then publishes the next event; on failure run *compensations* of the previous steps.
+
+## Requirements
+- (F) Every new order produces inventory-reserve, payment, and shipping events, in order; a failure rolls back the previous steps.
+- (F) No event is lost if the process crashes after writing the DB row.
+- (N) At-least-once delivery with idempotent consumers; order of events preserved per order; eventually consistent across services.
+- (E) Retry with dead-letter for poison events; tracing across services.
+
+## Estimation
+- 100k orders/day -> ~5 events each -> ~700k/day peak; thousands of QPS on the outbox publisher. Outbox rows purged with TTL.
+- Bus must handle bursty order spikes with minimal retry backpressure.
+
+## Data model
+- Orders service table + **outbox table** in the same DB:
+```
+outbox(id, agg_id, event_name, payload, created_at, published_at NULL)
+```
+- `event_log` for replay; `saga` table to track step state and compensations.
+
+## API design (events as the contract)
+```
+{ "event": "order.created", "order_id": "o_123", "user_id": "u9",
+  "items": [...], "amount": 49.99, "occurred_at": "...", "trace_id": "t1" }
+```
+Compensations are the same events with `"compensating": true`, consumed by the SAGA orchestrator.
+
+## High-level design
+```
+[Order svc] -> (txn: order + outbox) -> poller/CDC -> [Kafka]
+    -> Inventory   (reserve -> ok / out-of-stock)
+    -> Payment     (charge  -> ok / failed)
+    -> Shipping    (reserve courier)
+SAGA orchestrator tracks state; on failure sends compensating events backward.
+```
+Two flavors: **orchestration** (central coordinator — easier to debug) vs **choreography** (each service emits the next event — fewer hops, harder to reason) — say you start orchestrated.
+
+## Detailed design
+- **Outbox reader:** a poller (every 100 ms) or **CDC** (e.g., Debezium reading the binlog) publishes pending outbox rows to Kafka in order and marks `published_at`. This makes "DB commit AND notify" atomic.
+- **Exactly-once effect:** consumers dedupe on `event_id`; retries for transient; dead-letter queue after N tries.
+- **SAGA coordinator:** persisted table (`saga_id, order_id, state, current_step`); each step = command + compensating command (`cancelReserve`, `refund`). On timeout, run compensating commands backward with backoff.
+- **Ordering:** partition key = `order_id` so one order's events are ordered and stuck in one partition.
+- **Failure handling:** idempotent refunds, retry budgets, DLQ + alert, exactly-once-effect via dedupe.
+
+## Bottlenecks & follow-ups
+- "What if debit/credit fire out of order?" -> single partition per order + version/state.
+- "What if the SAGA dies mid-way?" -> coordinator persisted, idempotently restartable steps.
+- "Outbox poller too slow?" -> CDC instead of polling, batch publish, partition by aggregate.
+
+## How to say it in the interview (script)
+> "The key pivot for me is the outbox pattern: I write the order and its event in the same DB transaction, then a CDC reader streams outbox rows to Kafka. That makes the DB commit and the notification atomic — no dual-write problem. For the multi-service workflow I use an orchestrated SAGA: each step is a small local transaction, a coordinator tracks state, and on failure I run compensations — cancel reservation, refund payment. Every consumer is idempotent, poison messages land in a DLQ, and per-order partitioning keeps ordering."
+
+## Diagram
+`diagrams/event-order.excalidraw`.
+
+# Case Study: Time-Series Database
+
+## What is it?
+A database that ingests high-frequency timestamped samples (metrics, IoT, logs, prices) and serves range + aggregation queries. Unlike an OLTP store it must be **write-optimized, append-only, and good at time-window aggregations**.
+
+## How to approach
+1. Schema is a **series** (metric name + labels) with values over time; maintain an **inverted index over series labels** and **columnar chunks over time**.
+2. Storage is append-only; recent data lives in memory (WAL), flushed to compressed blocks; old blocks get merged, downsampled, and TTL'd.
+3. Queries do a range scan over the matched series and aggregate in-memory with vector ops.
+
+## Requirements
+- (F) Append timestamped values per (metric, labels) — millions of series.
+- (F) Query any time range: `avg/count/min/max/percentile` per metric with label filters; latest value per series.
+- (N) Low write amplification; hot recent range resident in memory; horizontal scale; hundreds of millions of points/sec ingest.
+- (E) Downsampling + retention tiers (7d raw -> 30d @1m -> 1y @1h), backfill.
+
+## Estimation
+- Ingest: 1M series x 1 sample/s = 1M writes/s; at ~16 bytes/sample plus 24 bytes overhead -> ~40 MB/s, ~6-10 TB of raw/day on a very large deployment. Downsampling cuts it ~60x.
+- Query: thousands of aggregate queries/s, each scanning a bounded time range.
+
+## Data model
+```
+series: (name, labels{k:v}, ts, value)
+chunks: [ts_start, ts_end] -> compacted []values + delta-encoded timestamps
+ts_index: labelset -> seriesId        (inverted index)
+retention: raw_7d, 1m_for_30d, 1h_for_1y
+```
+
+## API design
+```
+POST /write  { "metric": "latency", "ts": "2026-...", "value": 0.1, "labels": {"host":"a"} }
+GET  /query?metric=latency&start=..&end=..&agg=avg&step=1m&host=a
+GET  /query/latest?metric=latency&labels=host=a
+```
+
+## High-level design
+```
+[producers] -> [ingest: buffer + WAL] -> [memory chunk]
+              -> flush -> [columnar blocks]
+              -> [compaction + downsampling + TTL]
+[query] -> [inverted label index] -> [range over blocks] -> [vectorized aggregation]
+```
+This is the shape of Prometheus / Influx / Timescale: hot writes in memory, cold read-optimized history on disk.
+
+## Detailed design
+- **Ingest:** batched + WAL; append to the in-memory chunk, flush hourly to a compressed block; sharding by series hash.
+- **Label index:** series identity -> a set of blocks; new series learned at ingest time; high-cardinality bounded.
+- **Compression:** XOR/delta encoding; ~10x reduction over raw doubles → smaller storage + faster scans.
+- **Query:** resolve series from index, load only matching time chunks, vectorized compute for avg/percentile; hottest ranges cached.
+- **Downsampling/TTL:** background jobs produce coarser-resolution blocks and delete raw; retention tiers as config.
+
+## Bottlenecks & follow-ups
+- "High-cardinality memory blowup?" -> cap cardinality per series, sampled series, or shard by series hash.
+- "Read heavy?" -> cache hot ranges; columnar layout so scans read only needed time columns.
+- "Percentiles too slow?" -> precompute t-digests / histograms at ingest.
+
+## How to say it in the interview (script)
+> "I build the store around series — each metric name plus its label set — with an inverted index mapping labels to which chunks hold its data. Writes are append-only into an in-memory chunk buffered by a WAL, then flushed to compressed, time-ordered blocks. Queries first resolve the label filter, then scan only the matching chunks and aggregate using vectorized ops. I add downsampling and TTL tiers so storage stays small, and I keep the hot recent range in memory."
+
+## Diagram
+`diagrams/time-series.excalidraw`.
+
+# Case Study: Real-Time Analytics Dashboard
+
+## What is it?
+A system that ingests high-frequency events (clicks, plays, orders, metrics) and serves near-real-time **counts, funnels, and trends** on a dashboard with fresh-at-seconds.
+
+## How to approach
+1. Classic pipeline: **stream -> window -> aggregation -> OLAP serving**; freshness target decides tech (5 sec for counts, minutes for funnels).
+2. Decide aggregation model: **pre-aggregate per bucket** (upserts to a KV) vs **store raw + query-time aggregation** for flexible drill-down.
+3. Trade-off: freshness and cost of pre-aggregation vs query flexibility.
+
+## Requirements
+- (F) Ingest event streams continuously (100s of millions/day), aggregate by time dimensions and attribute keys (region, device, page).
+- (F) Dashboard trends with thresholds; alerts on metric crossing a value; rollups by hour/day.
+- (N) End-to-end freshness in seconds; high write QPS, moderate read QPS; availability > 99.9%.
+- (E) Team-level permissions, raw retention, export.
+
+## Estimation
+- 1B events/day ~ 11.6k/s; each event ~200 B -> ~2.3 MB/s ingested at peak. 100M clicks/s pre-aggregated to 10k buckets/s with per-minute resolution.
+- Serving: a few thousand dashboard reads/s with ~100 ms p99.
+
+## Data model
+```
+raw: event(id, ts, dims{k:v}, value)     [stream, retained briefly]
+bucket: (granularity, dims(product, region), ts_start) -> counters  [KV / columnar]
+rollups: (1m) -> (1h) -> (1d)
+```
+
+## API design
+```
+POST /events        { "type":"click", "ts":..., "dims":{"page":"p1","region":"IN"}, "value":1 }
+GET  /dash/trends?metric=clicks&gran=1m&from=..&to=..&by=page
+GET  /dash/threshold?metric&op=gt&val=..  (alerts)
+```
+
+## High-level design
+```
+[clients] -> [edge write API] -> [Kafka] -> [aggregator (window + bucketing)]
+                                                  |--> [KV/OLAP store of buckets]
+                                                  |--> [alert rules]
+[dashboard] -> [query API] -> [KV bucket store] -> [tile aggregation]
+```
+
+## Detailed design
+- **Streaming aggregation:** window aggregator consumes Kafka, upserts per (granularity, dims) buckets; μ de-dup with Kafka offsets.
+- **Rollups:** hourly job computes hourly/daily; keeps query tier small.
+- **Query:** merge from the tile/bucket store across time ranges; safe to compute `sum` incremental.
+- **Alerts:** rule engine checks bucket deltas; throttle so a spike alerts once, not 100 times.
+- **Storage:** columnar + compression; retention tiering; KV for the hot minute buckets; time-series store for the rest.
+
+## Bottlenecks & follow-ups
+- "Late-arriving events in the bucket?" -> window + allowed-lateness reprocess (re-up the bucket) backed by offsets.
+- "Hot dimension (a page spiking)?" -> fan-out bucketing by dimension-hash then merge at query time.
+- "Freshness vs cost?" -> two tiers: seconds-old tiny hot buckets and hourly rollups.
+
+## How to say it in the interview (script)
+> "Events go to Kafka, and a streaming aggregator turns them into bucketed counters — by minute, dimension keys like page and region — so the dashboard query tier is small. I keep two tiers: hot buckets updated within seconds and hourly rollups for long trends. Alerts run on the bucket stream with throttling. If a dimension blows up I split the bucket key and merge at query time. This keeps dashboards sub-second while costing modest storage."
+
+## Diagram
+`diagrams/analytics.excalidraw`.
+
+# Case Study: Collaborative Editor (Google Docs)
+
+## What is it?
+A multi-user document editor where many people edit the same text at once and everyone converges to the same content, with at-most low-delay sync and conflict resolution.
+
+## How to approach
+1. Nail the concurrency model up front: **CRDT vs Operational Transformation (OT)** — this is the heart of the question.
+2. Decide transport (WebSocket), persistence (append-only versioned document), and presence (cursors).
+3. Simplify: OT with a single server is usually the presentation that fits an interview; CRDT is the resilient alternative.
+
+## Requirements
+- (F) Multiple users edit simultaneously; concurrent edits merge; each user sees a consistent doc.
+- (F) Cursors and presence (who is where); version history + undo.
+- (N) Sync latency < 100-300 ms; eventual consistency; must survive disconnects/reconnects; model scales to groups of ~20-100 collaborators/doc.
+- (E) Comments, revisions/diffs, permissions.
+
+## Estimation
+- Document of a few hundred KB of text; edits a few per second per user; each op ~100 B; 100 users/doc peak -> few K ops/s per doc hotspot. Documents sharded by doc id across collab servers.
+
+## Data model
+- **OT:** `doc -> list of ops {op_id, type, position, content}`; server transforms convo and broadcasts. Timeline stored in `op log` (version per user = last seen op index).
+- **CRDT:** each char has a unique id; peer merges by id order, so no transform needed; struct is a linked list / YATA / RGA tree.
+
+## API design
+```
+WS /collab/:docId   -> stream of ops (JSON)
+{ "seq": 12, "type": "insert", "pos": 44, "content": "hi", "author": "u1", "v": 5 }
+GET /doc/:docId/history?since=v3    (catch-up after reconnect)
+GET /doc/:docId                     (initial load)
+```
+
+## High-level design
+```
+[User A]  <--WebSocket-->  [Collab server: room registry + OT/CRDT engine]
+[User B]                    |--> [Versioned doc store (append-only)]
+   ...
+                            `--> broadcast transformed ops to the room
+```
+State: presence (active users), doc versioning, op log.
+
+## Detailed design
+- **OT flow:** each op gets a sequence; the server applies, transforms against concurrent ops, appends to log, broadcasts. Clients maintain `version = last applied seq` and send ops with that; server transforms future ops to match.
+- **Undo/redo:** a stack of inverse ops (subject to transformation).
+- **Reconnect catch-up:** client sends last `v`; server replays the log tail. If too big, send snapshot + ops.
+- **Snapshots:** periodic full-doc snapshot to keep log bounded; version = (snapshot_v, index).
+- **Cursors:** ephemeral presence sent separately, not part of the log.
+- **Persistence:** document log in Cassandra/Postgres range table; snapshot in object store; reads from cache.
+
+## Bottlenecks & follow-ups
+- "Doc hotspot? idle rooms never sync?" -> shard docs by hash; per-room server affinity; idle rooms shed and re-load from snapshot+log.
+- "Offline long then burst?" -> send ops in batches with logical order; cap log tail fallback to snapshot.
+- "Scalability far beyond 100 users/doc?" -> move to CRDT with no central bottleneck, or sub-doc granularity.
+
+## How to say it in the interview (script)
+> "Real-time collab is a concurrency question. I'll use OT over a WebSocket: each edit becomes an operation with a sequence number, the collab server attaches consistency and transforms ops so everyone converges, and it broadcasts to the room. I keep a versioned op log plus periodic snapshots, so reconnecting is cheap. Cursors are ephemeral presence, kept out of the log. If I needed to scale far beyond a small room, I'd switch to CRDTs — no transform server needed, only convergence is guaranteed by construction."
+
+## Diagram
+`diagrams/collab-editor.excalidraw`.
+
+# Case Study: Hotel / Room Booking (Airbnb / Booking.com)
+
+## What is it?
+A booking system with **search over inventory, per-date availability, dynamic pricing, booking transaction, and calendar sync** — the ticket-booking pattern plus calendar/host complexity.
+
+## How to approach
+1. Reuse the ticket-booking pieces (hold, inventory, transaction) but add the two hotel-specific parts: **search by dates/location/price** and **the host calendar** (an inventory of room·date cells).
+2. Availability = a matrix (room × date). Search filters inventory by date range and price, then ranks.
+3. Booking = hold dates -> create booking -> payment -> confirm; compensating release on cancel/expire.
+
+## Requirements
+- (F) Search listings by city, dates, guests, price, amenities; show live availability + price.
+- (F) Book a specific range of nights with payment; hold until confirmed; confirmation + it appears in both guest and host calendars.
+- (N) Availability must not be oversold (unique cells); search latency P99 < 300 ms; booking p99 < 2 s; high availability.
+- (E) Cancellation policies, dynamic pricing, reviews, multi-calendar (guest/host).
+
+## Estimation
+- 10M listings; ~5% active per day; 50M searches/day (~600 QPS avg, bursty), each scanning filtered candidates; 1M bookings/week peak; inventory matrix ~ (listings x 365) rows with a sparse cells index.
+
+## Data model
+```
+listing(id, host_id, lat/lng, base_price, max_guests, location_id)
+availability: (listing_id, date) -> count         [timeseries-ish, sparse]
+price: (listing_id, date) -> override or base     [calendar]
+booking: (id, listing_id, guest_id, checkin, checkout, status, total)
+```
+
+## API design
+```
+GET /search?city=..&checkin=..&checkout=..&guests=..&price_min=..&price_max=..
+GET /listings/:id/calendar?start=..&end=..
+POST /bookings  { listing_id, dates, guests }  -> hold id (idempotency via client token)
+POST /bookings/:id/confirm
+DELETE /bookings/:id (cancellation -> returns availability)
+```
+
+## High-level design
+```
+[guest] -> [search API] -> [filter: geo + inventory + price index] -> [rank]
+[guest] -> [booking API] -> [transaction start: lock listing range]
+   -> [create/pay/confirm] -> [release locks] -> [update calendar]
+[host]  -> [calendar API] -> [block / price / availability]
+```
+
+## Detailed design
+- **Search:** index by city/location (geohash prefix), filter by dates via a bitmap over the availability matrix (each date a bit), price range via a secondary range index. Materialize/denorm to listing-with-price ranges.
+- **Availability** stored as cells (listing, start, end, count) enabling date-range lookups; write is cheap because only hosts change rarely.
+- **Booking transaction**: open idempotency sales + derive price from calendar; within a transaction check availability for every night (bitmap AND), decrement cell counts and block; then payment; on payment fail -> rollback cells. Use a coordinator (inventory service) with locks;
+- **Hold/expiry**: temporary holds (e.g., 5-10 min) hold inventory, expire and release on timeout, retry with fresh token.
+- **Pricing**: list price from calendar as base with markups (weekend, occupancy); dynamic pricing edits the calendar price column.
+- **Idempotency**: `client_token` key on bookings so retries do not double-book.
+
+## Bottlenecks & follow-ups
+- "High-frequency same-listing writes?" -> single-host write path: availability merge/upsert + locks on (listing,date) cells; the "hot date" is solved by strong row locking on the matrix.
+- "Expensive inventory check?" -> check with bitmaps (AND across dates) O(d); writing is rare.
+- "Double-click booking?" -> idempotency key + checkout guard, so a crash replay can't double.
+
+## How to say it in the interview (script)
+> "It's ticket booking plus a calendar. Search is geo + an availability bitmap over (listing x date), with a price range filter; booking is a two-phase hold: reserve every night in the inventory matrix, then confirm via payment within a timeout — the same idempotency key on the request so retries don't double-book. Calendar writes come from the host, conflated via cells. I'll keep holds browser-expiring and transactions small by isolating the inventory row per listing."
+
+## Diagram
+`diagrams/hotel-booking.excalidraw`.
+
+# Case Study: Food Delivery (Ola, Zomato, DoorDash)
+
+## What is it?
+Order food from restaurants; driver delivers hot. The challenge is **real-time matching + tracking + ETA**, not the shopping cart itself.
+
+## How to approach
+1. Split into four flows: order placement → restaurant fulfillment → driver dispatch (matching + ETA) → live tracking until delivered.
+2. The interesting half is the **dispatch**: candidates via geospatial index, ETA via driving time, and matching (assignment) — then track drivers and push updates.
+3. Mention the two hard consistency needs: restaurant inventory/acceptance (who accepts) and honest ETAs.
+
+## Requirements
+- (F) Browse/search menu, place order, track delivery live (map), pay.
+- (F) Order → restaurant confirmation → driver assignment → delivery complete → rating.
+- (N) Order-to-confirm p99 < 5 s; tracking refresh ~1-5 s; ETA reasonable; driver state consistent; handles spikes (lunch).
+- (E) Surge, multi-restaurant orders, cancellation mid-flight.
+
+## Estimation
+- 1M orders/day; 60-80% during 12-2pm and 7-9pm (5k-20k orders/hour peak). Drivers: ~100k. Tracking: fleet positions every 5-30 s → ~2k/s updates.
+- Geo index membership: active drivers per city shard (lat/lng grid / geohash).
+
+## Data model
+```
+order(id, user, restaurant, items, status, timestamps, eta)
+driver(id, status[idle|busy], loc(geo), order_id)
+restaurant(id, menu, prep_time, location, busy_flag)
+messages: (order_id) ordering
+position: (driver_id, ts, lat, lng)   -> streaming
+```
+
+## API design
+```
+REST: GET /restaurants?latlng&…, POST /order {items, addr}, POST /order/:id/cancel
+      services: POST /order/:id/accept (restaurant), 
+                WS /track/:orderId -> driver+eta updates
+      internal: dispatch/match, driver pickup/deliver
+```
+
+## High-level design
+```
+[user app] <--> [API/order svc] ---- [restaurant mgmt]
+                          |          [dispatch svc: geo index + matcher]
+                          |          [tracking svc (WS)]
+                          +- [driver app] (location push, route)
+[delivery]  <--> [event bus] <- [order lifecycle]
+```
+
+## Detailed design
+- **Geo matching:** index active drivers by geohash (radius N), candidate (distance + prep time + busy driver), assign by score (best ETA) — per-city shard.
+- **ETA engine:** call maps provider (route + time) with caching by origin-dest-cell; a naive base = distance/speed + prep; refine live with provider.
+- **Tracking:** drivers push GPS (heartbeat), dedupe + keep latest per driver; each order gets a WS subscription; position events propagate to the assigned order; event bus streams positions to order+dispatch.
+- **Conversation with restaurant:** order accepted via push; if reject, re-dispatch (brokerage).
+- **Order lifecycle state machine:** placed→accepted→picked→delivered→rated; every step an event; SAGA-lite for cancel/refund.
+- **Fault tolerance:** if a dispatch message is lost, eventual status reconciliation; idempotent accept; DLQ.
+- **ETA:** server-side derived via provider cache + updates to order channel (bandwidth small).
+
+## Bottlenecks & follow-ups
+- "Concurrent dispatch of same driver?" -> lease the driver before assignment.
+- "ETA inaccurate?" -> provider + fallback heuristic (km * factor + prep), recalcs on-route.
+- "Hot city night?" -> city shard, replicate geo index per shard, small write patch per driver.
+
+## How to say it in the interview (script)
+> "Food delivery is matching plus tracking: I put drivers in a per-city geohash index, and dispatch scores candidate drivers by ETAs (distance plus the restaurant's prep time). Each order is a state machine — placed, accepted, picked up, delivered — and every transition is an event that streams positions and a WS channel to the user's phone. I lease a driver before assignment so two orders can't claim one, and I keep ETAs on a server-side provider with a cached fallback."
+
+## Diagram
+`diagrams/food-delivery.excalidraw`.
+
+# Case Study: Social Graph Service
+
+## What is it?
+A service that stores the friend/follow graph of a social network and answers "who are my friends", "mutual friends", friend suggestions, and "is A connected to B" — at billions of edges.
+
+## How to approach
+1. Model the graph: **nodes + edges (directed follow / undirected friend)**. Solutions trade classic adjacency lists for a dedicated graph store.
+2. Pick reads: most requests are **neighbor queries** (friends of X), a few are path/2-hop. Columnar adjacency (per-user edge list) wins over a generic graph DB.
+3. Systems words: edge sharding by user hash, 2-hop via two lookups + merge, mutual counts via intersect.
+
+## Requirements
+- (F) Add/remove edges (follow/unfriend), list a user's friends, mutual friends, suggest (2-hop), and "is connected".
+- (N) Read-heavy (feed bursts); edge writes modest; p95 < 50 ms for adjacency; availability + durability per edge.
+- (E) Privacy/visibility rules (public vs private), blocking.
+
+## Estimation
+- 1B users: average ~200 out-edges → ~200B edges total (social network is sparse). Each edge ~16-24 B in a compact encoding → tens of TB. Writes maybe a few thousand/s; reads much higher.
+- Lookup = one row (user_id → friend list) or two rows (2-hop), so caches help a lot.
+
+## Data model
+```
+node: user_id
+edge: (from_user, to_user, type, created_at)    [directed; friend = 2 directed]
+Shard by hash(user_id) -> each shard holds that user's adjacency list.
+Supporting tables: followers of X (inverse), following of X.
+```
+Store as wide rows sorted by user_id; one user's list is a single hot read in one shard.
+
+## API design
+```
+GET  /users/:id/friends?cursor=&limit=       (page; social proof)
+POST /users/:id/follow { target, type }
+GET  /suggestions/:id?limit=20              (2-hop mutual friends)
+GET  /graph/connected?u=..&v=..             (rare)
+```
+
+## High-level design
+```
+[API] -> [graph read service] -> [cache (per user friend list)] -> [graph storage (sharded by user_id)]
+[follow event] -> [write/appender] -> [durable store] -> [suggest service (async sampling)]
+```
+Read path: cache + 1-row read. Write path: append row; update stats in counts service. Suggestion service is a background job (2-hop sample).
+
+## Detailed design
+- **Storage:** wide rows per user (friend ids + weights), columnar per shard. Two-replica; writes behind a queue.
+- **Caching:** per-user friend list cached; invalidated on follows. 2-hop: cache neighbors count.
+- **2-hop/mutual:** `friends(X)` intersect `friends(Y)` via intersection on exported lists; suggest by ranking 2-hop counts, minus existing, minus blocked.
+- **Read path:** direct-user lists reads; use a read replica + cache to scale reads.
+- **Ship counts:** keep `followCount(X)` and `followerCount(X)` in the same row to avoid full scans.
+- **Privacy:** private users' edges held but filtered at read.
+
+## Bottlenecks & follow-ups
+- "Hot user (celebrity) with 100M followers?" -> fan-out write per follower when they follow, or lazily compute "who follows" with a huge-but-read replication; cache the row.
+- "Second hop expensive?" -> precompute candidate lists offline for suggestions; mutual via intersection.
+- "Talk big cities; batch for graph analytics" -> separate batch/offline graph processor (MapReduce via slicing).
+
+## How to say it in the interview (script)
+> "I'd model adjacency lists sharded by user id, so each user's friends are one locality-friendly row per shard. Reads (friends list, mutual, suggestions) hit a cache and then a single shard read; writes go to an async job so follows are cheap. Suggestions are computed offline by sampling 2-hop candidates, ranking by count, and I precompute counts in a counters service. For rare disconnected queries I intersect depth-1 lists — that's cheaper than a graph DB for this problem."
+
+## Diagram
+`diagrams/social-graph.excalidraw`.
+
+# Case Study: Realtime Presence (Who is online now)
+
+## What is it?
+Track which users are online/away/offline **right now** and stream that to other users (friends, members in a channel). Think: the little green dot, active typers, who's in the chat room.
+
+## How to approach
+1. It's a **state service**: every user has a presence key `user {id} -> status` with a TTL that refreshes on heartbeat.
+2. The freshness question: clients send heartbeat (1-30s) or the presence reads from the connections layer (WebSocket state == online).
+3. Deliver presence states as **events** — push via WS to friends/subscribers rather than polling.
+
+## Requirements
+- (F) `presence(status)`: online/offline/away; heartbeat-based expiry; query a set of users; subscribe to changes.
+- (F) Status must update quickly (away only after ~2 heartbeats).
+- (N) Cheap W/s to thousands of writes/s; subsecond change delivery; graceful network loss (no false offline); huge global users.
+- (E) Groups (presence per channel), devices off, exact last_seen.
+
+## Estimation
+- 100M active badge draws/day; heartbeats: assume 3/5 min → write QPS proportional to users/restore. A 1-5s × heartbeat ≈ 300k/s worst. Redis keys are small; each set uses ~60 bytes.
+
+## Data model
+```
+presence: {user_id} -> {status, last_beat, device_type}
+   key per user, TTL=2-3 beats, refresh on each beat
+channels: {channel_id} -> [user_id ...] for filters
+status_feed: streams of (user,status) to subscribers
+```
+
+## API design
+```
+WS connect <-> presence push (user.badge)
+Client: heartbeat { user_id } every 10-30s
+Server: presence/{user_id} -> {status, ts}
+Subscription: subscribe friends / channel presence -> only most-recent change
+```
+
+## High-level design
+```
+[apps] <--> [presence gateway (WS)] -> [presence service (event loop)] 
+                 -> [presence store (Redis)]  (status + TTL)
+                 -> [pub/sub bus] (status change events)
+                 -> [subscriber fan-out (WS pools)] 
+```
+
+## Detailed design
+- **heartbeat:** the presence store is an in-memory + Redis key with a TTL. The client sends heartbeats every 10-30 s; the gateway updates the key with `EX/PSETEX`; after (≈3× interval) Redis TTL expires → the key is gone → considered offline (that's the "away" state) keep an index of expired "last seen".
+- **Status sources of truth:** when the client connects, WS is the authority — user appears in `active_ws` mapping. Sending status on disconnect flushes. Use gateway state as online; Redis as durable fallback.
+- **Deliver:** presence changes publish to Redis pub/sub (or Kafka topic per region) and the gateway notifies subscribers (only those subscribed). Batched subscriptions avoid a mass of small events.
+- **Fan-out efficiency:** "who sees me" = subscriber sets kept in Redis; when status flips, push to the (smaller) subscribers not all users.
+- **Graceful network:** exponential timeout (offline after 2-3 missed beats), client endpoint events for manual quit.
+
+## Bottlenecks & follow-ups
+- "Heartbeat false offline when the client is idle?" -> keep TTL generous, AFK logic client-side.
+- "Billions of heartbeats?" -> shard Redis by hash, gateway batches (respect latency). Grouped pubsub pushes.
+- "Peers exploited," "mass friend list check?" -> only transfer on subscribe; throttle updates to a max per second per channel.
+
+## How to say it in the interview (script)
+> "Presence is a simple state service with a big push problem. Each user's state is a key in Redis with a short TTL refreshed by a heartbeat, and the WebSocket gateway is the authority for 'online right now'. Change events fan out through pub/sub only to subscribing friends or room members — not to all users. This keeps the system pull-free from clients: they open a WS once, and every few seconds the backend pushes presence."
+
+## Diagram
+`diagrams/presence.excalidraw`.
+
+# Case Study: Live Streaming Chat & Real-Time Polls (Twitch/YouTube)
+
+## What is it?
+Chat that supports **100k+ simultaneous viewers** posting messages fast, deduped, moderated, with commands/emotes — plus poll-like interactions. The hard part is *fan-out*, not the chat protocol.
+
+## How to approach
+1. Clarify the scale: **read-heavy fan-out** — 100k viewers, 10k live senders, messages broadcast to all who are joined to a room.
+2. The standard answer: **a chat hub per room (bridge server)** that relays messages to subscribers; ordering per room; no per-message persistence at write time.
+3. Moderation + rate limiting + grown-up delivery (WS), optional history for replay.
+
+## Requirements
+- (F) Join a live room, post messages; every member sees them in order; commands (ban/delete) work in real time.
+- (F) Moderation (inappropriate content filtered), rate limit (spam), mute, and room roster.
+- (N) 100k viewers/room; low latency (<500ms) p99; sends at ~1-5k msg/s peak; join quickly.
+- (E) replay history, profanity filter, slow-mo, share.
+
+## Estimation
+- Popular live stream: 500k viewers, 10k simultaneous lines/s; each event ~100 B. If we fan out to all viewers: 500k × 10k = 5G msg/s — so the pipeline stores once, decodes, prep-pushes, but *delivery* dominates.
+
+## Data model
+```
+room: {roomId, members(subscribers set), created_by}
+message: (roomId, msgId, user, text, ts) -> only persisted if replay enabled
+subscriptions: (user -> rooms)  and (room -> user set)  in Redis
+```
+
+## API design
+```
+WS /chat/:roomId/join  -> WS /chat/:roomId/send {message}
+WS /chat/:roomId/direct (niche) 
+For moderation: POST /chat/:roomId/ban {user}
+```
+
+## High-level design
+```
+[App clients] <--WS--> [Chat gateways (region)] -> [Chat coordinator/room FD]
+      |                                            [room shards]
+      |                                            (messages + member set)
+[moderator] -> [mod service] -> [event bus]
+```
+Write path: send {roomId,msg} → gateway → room store (Redis) → broadcast to room subscribers.
+Read path: join → register user in the room's subscription set → start receiving the room's push.
+
+## Detailed design
+- **Fan-out:** use a **pub/sub within one region** (each room pinned to a shard). The room's calculator keeps the subscriber list; on `send` it pushes to subscribers (chunks of 100) via WS. Delivery uses simple broker like Redis pub/sub, but bounded shards.
+- **Moderation:** incoming text passes through a classify filter (fast), then message origin; offenders rate limited / timed out. Toxic spam uses a sliding rate counter per user. Deleting = broadcast a `delete` reply.
+- **History:** an append log per room (Redis list or Kafka) enables new joiners to see last N and replay; retention bounded.
+- **Rate limiting / spam:** token bucket per user per window in Redis.
+- **Persistence:** only for replay — buffer to Kafka topic per room then batch to long-term for VOD (optional).
+- **Auto-scaling:** room shards scale independently (a 1M-viewer event gets 10+ shards of subscribers).
+
+## Bottlenecks & follow-ups
+- "100k client fan-out meltdown?" -> persuasive delivery on WS; browsers send-few frames; shard the room.
+- "Any message to everyone synchronous-in a stateless host?" -> because fan-out dominates, create vertical per-room shards.
+- "How to guarantee some historical context on slow clients?" -> replay N from the room list.
+
+## How to say it in the interview (script)
+> "This is a fan-out problem more than a chat problem. I'll pin each live room to a shard that holds the room's subscriber set; incoming messages validate, hit a filter, and push to that set in batches over WebSocket—each viewer gets roughly the same frame. Moderation and rate limits run before the broadcast. If replay matters, I append to a per-room stream. When a room exceeds one shard, I split it into multiple delivery shards and fan out per shard."
+
+## Diagram
+`diagrams/live-chat.excalidraw`.
+
+# Case Study: Payment / Digital Wallet & UPI
+
+## What is it?
+A wallet/UPI system: balances, fund transfers between users, and settlement with banks. The core is a **double-entry ledger** with exactly-once effect, plus balance updates and reconciliation.
+
+## How to approach
+1. Distinguish three domains: **wallet accounts/balance**, **ledger (journal of txns)**, and **PSP/bank integration** for settlement.
+2. The money rule: **every transfer is a double-entry journal entry** (debit one account, credit another) executed atomically, idempotently.
+3. Consistency: balance can be derived from the ledger; wallet is a cache. Reconcile with bank batches.
+
+## Requirements
+- (F) Register user wallet; top-up (bank/UPI); send money; withdraw; full history.
+- (F) Ledger that is always balanced (double-entry); no money created or destroyed.
+- (N) Exactly-once semantics; high write concurrency; atomic within a transaction; availability high (money); survive retries/disasters.
+- (E) Interest, disputes, chargebacks, settlement.
+
+## Estimation
+- 50M users; 10M txns/day peak ~2k tps; txn record ~200 bytes; history ~2TB/quarter (retention fine).
+
+## Data model
+```
+wallets: (account_id, user_id, currency, version, settable balance)
+ledger_entries: (txn_id, timestamp, debit_account, credit_account, amount, currency, nonce)
+               unique nonce per logical payment => idempotency
+transfers: (idempotency_key, status, ...)
+```
+Ledger is append-only journal; balance is a materialized column updated in the same transaction.
+
+## API design
+```
+POST /wallet/topup    { account, amount, method, idempotency_key }
+POST /wallet/send     { from, to, amount, idempotency_key }
+GET  /wallet/balance/{account}
+GET  /wallet/history/{account}
+```
+
+## High-level design
+```
+[App] -> [Wallet API] -> [ledger service (writes journal + transfers)]
+                  ledger (append-only) -> [balance cache (Redis)]
+[Bank/UPI] <- [settlement worker: reconcile]
+[Cashback/refund] -> [ledger]
+```
+Each transfer = one atomic unit via the ledger service.
+
+## Detailed design
+- **Atomic transfer:** inside one transaction, POST both debit & credit rows keyed by idempotency_key (UPDATE wallets with condition `balance >= amt`, else fail). Unique constraint on (idempotency_key) gives exactly-once on retry.
+- **Ledger as source of truth:** balance = sum of completed debits/credits by account; run validation (`sum submissions` per txn = credit) as background.
+- **UPI height:** a third party (bank/UPI) is async: fire `pending`, then a webhook confirms; settle via idempotent state move (pending→success). States: requested → settling → success/failed.
+- **Reconciliation:** daily job compares intra-day ledger to bank statements; flags unmatched (re-run, manual), dispute logs.
+- **Balance cache:** Redis only for read fast-path; flushed by ledger events.
+- **Fraud:** rule checks (velocity, amount, unusual device) in the same request path (fast pre-checks) plus batch patterns.
+
+## Bottlenecks & follow-ups
+- "Hot account (a celebrity's)"? -> shard account by sub-accounts or ledger row lock; high write volume moved to separate balance partition.
+- "Duplicate retry sneak in?" -> only the `idempotency_key` ever applies, per-open DB unique.
+- "Two users send at once, overspend?" -> `UPDATE ... WHERE id AND balance >= amount` (atomic guard), not read-modify-write transactions.
+- "Ledger reconciliation failed?" -> DLQ recovery, manual queue.
+
+## How to say it in the interview (script)
+> "Money lives in a double-entry ledger: every transfer posts one debit and one credit under an idempotency key, in a single transaction where I also update balances conditionally (`balance >= amount`) so double-spends can't happen. A bank/UPI leg is async — the request goes pending, a webhook later settles it, and re-traps the same idempotency key for retries. The wallet file is a cache of balances; the ledger is the source of truth, and a daily reconciliation job compares it to bank statements. That covers exactly-once, ordering, and disaster."
+
+## Diagram
+`diagrams/wallet.excalidraw`.
+
+# Case Study: E-Commerce Platform (Amazon / Shopify-style)
+
+## What is it?
+A full shopping platform: **catalog + search, cart, checkout, orders, inventory, payments** — basically several earlier case studies composed. The interview wants you to scope it and show composition + the hard parts (catalog search, cart, order/inventory consistency).
+
+## How to approach
+1. Scope it: usually "core checkout" not the whole company — confirm which slices (browse, cart, order, payments, inventory, reviews?).
+2. Decompose into the sub-systems: Catalog & Search → Cart (session) → Checkout (order + payment) → Inventory (reserve) → Fulfillment (ship) + Reviews.
+3. Reuse patterns: catalog = search engine (Ch. Search), cart = session store, checkout = outbox + idempotent payment (Ch. Payment), inventory = the ticket-booking reserve.
+
+## Requirements
+- (F) Browse + search products (filters, facets), view details, add to cart.
+- (F) Checkout → order → payment → confirmation; view order status; cancel/refund.
+- (N) Read-heavy catalog (P95 < 100 ms), buy-path p99 < 1-2 s; consistency of stock and money is paramount; highly available.
+- (E) Recommendations, reviews, promo codes, subscriptions.
+
+## Estimation
+- 100M products; 10M daily shoppers; catalog reads ~100k RPS; orders ~20k/min peak (Black Friday); carts session ~1 GB-scale cache; orders/day write.
+
+## Data model
+```
+catalog: product(id, title, category_id, attrs, images, seller)   [search index + DB]
+cart: {user_id} -> list of (product, qty, price_at_add)            [Redis session]
+order: order(id, user, items, totals, state, payment_id, txn_ts)
+inventory: (sku, location) -> qty                                   [reserve via counter]
+payment: idempotent with PSP                                      [Ch. Payment]
+```
+
+## API design
+```
+GET  /products?q=&filters=&sort=&page=   (catalog search)
+POST /cart/items { sku, qty } ; GET /cart
+POST /checkout { items, address, payment_method, idempotency_key }
+GET  /orders/:id ; POST /orders/:id/cancel
+```
+
+## High-level design
+```
+[user] -> [CDN/edge for static] -> [API GW]
+   -> [catalog svc + search (index)]
+   -> [cart svc (Redis session)]
+   -> [checkout svc] -> [order svc (state machine)] -> [inventory svc (reserve)]
+        -> [payment svc (idempotent)] -> [confirmation + email]
+   -> [event bus] -> [fulfillment, analytics, recommendations]
+```
+
+## Detailed design
+- **Catalog/search:** Elasticsearch-style inverted index over products (filter facets, price range, category), sharded by category; product detail from the row store; image via CDN. Cache hot category browse.
+- **Cart:** per-user Redis key (session); cart items include price snapshot; reconcile on checkout (re-check stock + price, present cart diff).
+- **Checkout flow:** idempotency key per checkout; create order with states (pending → confirmed → processing → shipped → delivered). On confirm, reserve inventory (atomic decrement per SKU within the same txn as order update, or via a coordinated job); if a SKU is short, split shipment or fail the item gracefully.
+- **Payments:** wrap Ch. Payment — PSP via async webhook; order state only advances on payment success; refunds idempotent.
+- **Event bus:** every transition published (outbox) → drives email, analytics, recommendations, fraud.
+- **Inventory:** counters (SKU × warehouse) with conditional updates; oversell impossible; returns increment.
+
+## Bottlenecks & follow-ups
+- "Cart vs catalog hot item (iPhone launch)?" -> inventory counter row locks on the single SKU; queue purchase vs allow (request holds). Cache inventory counts, but reserve only against real DB counter.
+- "Black Friday surge?" -> horizontal stateless checkout + isolated payment; cart offload; capacity plan.
+- "One click buy?" -> reuse cart + skip review, idempotency, fast path.
+- "Recommendation?" -> reuse the recommendation case.
+
+## How to say it in the interview (script)
+> "I'd compose several building blocks: the catalog is a search index over a product store; the cart is a session-scoped Redis key with a price snapshot; checkout is an idempotent order state machine that reserves inventory with conditional updates — never overselling — and confirms only after an async payment webhook. Every order transition goes through an outbox so fulfillment, analytics, and recommendations are consistent. That reuses the search, payment, and inventory patterns cleanly, and the real risks are hot SKUs and payment idempotency."
+
+## Diagram
+`diagrams/ecommerce.excalidraw`.
+
+# Case Study: CI / CD Pipeline
+
+## What is it?
+The system that takes a code change from a developer's commit to production safely: **build, test, package, promote through environments (dev → staging → prod), deploy (canary / blue-green), and roll back**.
+
+## How to approach
+1. Separate the two halves: **CI** (build + test + artifact) and **CD** (promote + deploy + rollback). The interesting part is CD: how do you ship to prod without breaking it?
+2. Core concepts: artifact immutability, deployment strategies (canary, blue-green, rolling), feature flags, and automated rollback gates.
+3. Draw the pipeline as stages with gates: commit → build → test → artifact → staging → canary % → full → monitor → (rollback on regressions).
+
+## Requirements
+- (F) On every push, build + run tests + publish a versioned, immutable artifact.
+- (F) Promote artifacts through envs; deploy canary with gradual %; full rollout on pass; automatic rollback on error-rate regressions.
+- (N) Deployments with zero or near-zero downtime; build < 15 min typical; auditable; reproducible; env parity.
+- (E) Feature flags to toggle features independently of deploy; A/B experiments.
+
+## Estimation
+- 1,000 devs, 200-500 commits/day merged; builds ~2-3k/day. Each build produces an image + SBOM. Orchestrator schedules a few hundred concurrent build/test jobs on pooled runners; CD events a few hundred/day.
+
+## Data model
+```
+pipeline_run: (id, repo, commit, status, stages[], artifact_id, created_at)
+artifact: (id, sha, image_tag, build_log_ref, sbom)
+deployment: (id, artifact_id, env, strategy, percent, status, rolled_back_from, metrics_ref)
+feature_flag: (name, env, target_users, enabled)
+```
+
+## API design
+```
+POST /builds          { repo, commit }          -> pipeline_run
+GET  /runs/:id/status
+POST /deploys         { artifact, env, percent } -> deployment
+POST /deploys/:id/promote / POST /deploys/:id/rollback
+GET  /flags/:name   (feature flag service)
+```
+
+## High-level design
+```
+[git] -> [CI workers (build+test on pool)] -> [artifact registry (image + SBOM)]
+   -> [CD orchestrator] -> [env gate: dev -> staging -> prod]
+       prod: [canary (1% -> 10% -> 50% -> 100%)] with [traffic split]
+          |-> [metrics/alert gate] -> on error budget breach: [auto rollback]
+          `-> [feature flags] toggle features independent of deploy
+```
+
+## Detailed design
+- **CI:** trigger on push/PR; run tests in isolated containers; produce a single immutable artifact (image) keyed by commit SHA; store logs + SBOM; enforce gates (lint, unit, integration) before publish.
+- **Artifact registry:** immutable tags only (`git-<sha>`); never retag; every deploy references exactly one artifact.
+- **Deploy strategies:** canary (n% traffic) → observe SLO for N min → promote; blue-green (second stack, switch LB) for zero-downtime; rolling (few pods at a time) when canary can't split easily.
+- **Rollback gate:** metrics (error rate, latency p95, saturation) compared to a baseline; auto-rollback to the previous artifact if breached — because artifacts are immutable, rollback = "deploy previous sha", cheap.
+- **Feature flags:** a control plane that toggles code paths; decouples release from deploy; enables kill-switches without redeploy.
+- **Env parity:** staging mirrors prod config (same image, same env vars), so "works in staging" is meaningful.
+- **Failure handling:** pipeline step retries, artifact never deleted, audit log of who/what/when, and a "press button to roll back" that any on-call can do.
+
+## Bottlenecks & follow-ups
+- "Long builds?" → cache layers, parallel sharded tests, incremental builds; keep artifact build hermetic.
+- "Canary not representative (no traffic on new version)?" → route a controlled cohort by id/user flag; or use shadow traffic.
+- "Rollback not instant (LB draining)?" → blue-green avoids draining; canary minimizes blast radius.
+- "Database migrations in deploy?" → forward-only migrations that run before app cutover; keep compatibility window between old and new.
+
+## How to say it in the interview (script)
+> "I'll keep artifacts immutable and versioned by commit SHA, then make CD a sequence of gated promotions: CI builds once and tests, staging mirrors prod, and production gets a canary that ramps 1% → 10% → 100% while I watch error rate and latency against baseline. Any breach triggers automatic rollback to the previous artifact — trivial because it's just 'deploy the last SHA'. Feature flags are a separate control plane so we can kill a feature without redeploying, and every deploy is an audited event."
+
+## Diagram
+`diagrams/ci-cd.excalidraw`.
+
 # AI/ML Systems Design Foundations
 
 > **Why this matters (2026):** Many FAANG and MNC interviews (Google, Meta, Amazon, Microsoft, OpenAI, Uber, Netflix, fintech) now include at least one **AI/generative system design** round — recommenders, RAG/LLM pipelines, feature stores, search ranking, or vertical deployments (ads, risk, health curve). This chapter gives the vocabulary; the case studies that follow apply it.
@@ -7259,7 +8088,7 @@ ONLINE : realtime events -> quick engagement signal -> candidates set assembled
 - "Scale to rankings in 150ms?" → candidate recall is a lookup (top-K cache), online scoring on CPUs; GPU rack serves near-instant for fallback.
 - "Bias (popularity bias / feedback loops)?" → sample with exploration, disentangle engagement vs relevance, debias features.
 
-## How to say it in the interview
+## How to say it in the interview (script)
 > "I treat recommendation as a two-stage pipeline: offline commends a per-user candidate list (embedding + collab filtering) cached in a scoring table; online I blend it with the last-minute activity, apply constrained ranking (filters) and return with an explanation. New users get popularity/exploration default; the model is retrained daily with a feature snapshot, features via the feature store, and I log from the loop for A/B control. If the model service briefly errors, rankings fall back to rules so the page never fails."
 
 ## Diagram
@@ -7267,7 +8096,7 @@ ONLINE : realtime events -> quick engagement signal -> candidates set assembled
 
 # Case Study: RAG and LLM System
 
-## What it is
+## What is it?
 A service that answers questions about a private/ever-changing corpus by **retrieving the relevant snippets first, then having an LLM generate an answer grounded in them** (Google-style AI search, enterprise copilots, support bots).
 
 ## How to approach
@@ -7324,7 +8153,7 @@ FEEDBACK: thumbs/logged -> eval harness (offline golden set) + drift monitor
 - "Fresh data mid-day?" → event-driven re-embed; indexes swap; document-level replace, no full rebuild.
 - "Multi-tenant" → tenant filter in metadata at retrieval + namespace partitioned index.
 
-## How to say it in the interview
+## How to say it in the interview (script)
 > "Ingest: parse docs into overlap-aware chunks, embed, index in an ANN vector store carrying tenant/type metadata. Query: embed, retrieve top-K with hybrid dense+sparse recall, cross-encode rerank down to ~5 context chunks, then generate with only that context and citations, with a refusal path when nothing is relevant. I stream, cache similar queries, and if LLM is down I degrade to returning retrieved passages. Evaluation runs on a labeled golden set for feedback."
 
 ## Diagram
@@ -7398,7 +8227,7 @@ Consumers: training job pulls by point-in-time key join; model server fetches on
 - "What if the online store lags by 10 min?" → that's the freshness SLA; consumers must tolerate; use change-data-capture of sources.
 - "You said use the same store?" → interviewers love the clarification: real systems have distinct offline/online but shared definitions.
 
-## How to say it in the interview
+## How to say it in the interview (script)
 > "I'll centralize feature definitions in a registry/catalog, production their materialization through a batch + streaming pipeline into two stores: an offline, historical columnar layout for point-in-time training joins, and an online low-latency KV for live inference. The offline and online values share schema + version so training and serving can't diverge (point-in-time correctness). I monitor staleness and drift and treat re-compute as idempotent upserts."
 
 ## Diagram
@@ -7474,7 +8303,7 @@ Signaling: WebSocket/Deploy (STUN/TURN for NAT traversal) — TURN relays when P
 - "1000-viewer webinar?" → SFU + AV1 low-bitrate layers; throttle the number of high-resolution sends; research MCU only for specialized broadcast mixing.
 - "Bandwidth at city scale?" → scale out SFU fleet per region, cap.
 
-## How to say it in the interview
+## How to say it in the interview (script)
 > "I'd use an SFU-based WebRTC topology: signaling on WebSockets over a chatty relay, and every client sends a single stream to an SFU in its closest region; the SFU selectively forwards to room members, picking video layers by each viewer's bandwidth. NAT traversal via STUN with TURN relay as fallback, media encrypted over DTLS-SRTP. Recording taps the SFU; rooms recover onto a redundant node with a server-side state bus."
 ## Diagram
 `diagrams/webrtc-sfu.excalidraw`
@@ -7548,7 +8377,7 @@ Caching: top-K page cached few sec; rank-cache per-user TTL; shard by region
 - "Update storm on event (kill)?." → aggregate updates every few sec per simulated action (b). — write coalescing.
 - "100M within one server?" → Redis Cluster (shard key), region shards.
 
-## How to say it in the interview
+## How to say it in the interview (script)
 > "I'd store the global score map as a Redis sorted set, sharded by region, with O(log N) updates and O(log N) top-K reads. Ties disambiguated by packing timestamp into a composite score, and the page of results cached. Rank/neighbor queries are ZREVRANK/ZRANGEBYSCORE on the same structure. It is eventually consistent and I rotate the key at season boundaries."
 ## Diagram
 `diagrams/leaderboard.excalidraw`
@@ -7613,7 +8442,7 @@ Leader election: the scheduler is NOT duplicated; only one contributes dispatch 
 - "DAGs of thousands nodes?" → partition graph processing; topo batch per minute.
 - "Peak at midnight (all daily jobs)?" → jittered start scheduler offset, burst capacity / queue.
 
-## How to say it in the interview
+## How to say it in the interview (script)
 > "Jobs are defined in the metadata store; one elected leader schedules from a due-set (leased expires), dispatching to a fleet of executors that report heartbeats and run each task with a lease. Because the scheduler is single-leader (Raft/etcd), we avoid double-trigger; individual runs are at-least-once with idempotent tasks and checkpoints for long jobs — if an executor dies, the lease expires and it resumes. Events notify dependents, DAGs resolve topo-order, and a DLQ catches permanent failures."
 ## Diagram
 `diagrams/job-scheduler.excalidraw`
@@ -7681,14 +8510,14 @@ Read path: GET key -> metadata give blob locations -> data node(s) stream chunks
 - "Consistency during downtime?" → leader metadata replica; last-writer-wins for version.
 - "Cost vs durability?" → erasure coding (12+4) over 3x replication; tiers.
 
-## How to say it in the interview
+## How to say it in the interview (script)
 > "An object has two parts: a small metadata row (key→holder of chunks) and the content chunked into a blob store. Writes go to a logging layer, acked and replicated for durability; large uploads use multipart idempotent assembly. The object list is sharded by key-prefix, so single-key GET/RANGE/LIST run in a tiny shard. Strong read-after-write is achieved by the metadata commit path; expiry GC cleanly removes unreferenced versions; CDN/edge offloads the hot part."
 ## Diagram
 `diagrams/object-storage.excalidraw`
 
 # Case Study: Ad Serving System
 
-## What it is
+## What is it?
 Serve the right ad to the right user/ad domain within an auction run in milliseconds, track impressions/clicks to payers, subject to budgets, targeting, reserve/real-time bidding.
 
 ## How to approach
@@ -7749,7 +8578,7 @@ External path: RTB exchange bridge; optional reserve/priority deal floors
 - "A/B and budget pacing" → the same auction with different models/channels.
 - "Privacy / GDPR" → consent gating, aggregated reporting, no raw PII in logs.
 
-## How to say it in the interview
+## How to say it in the interview (script)
 > "Every request runs a real-time auction: filter the campaign targeting index to a few hundred, fetch budget/frequency state from Redis, compute a relevance score — light model or cached CTR — and use second-price logic, debouncing the winner and money against the daily pacing budget. The decision log fans out to Kafka for impressions/clicks and a reporting pipeline, while RTB and payers get sampled, idempotent events. I keep budget checks atomic in Redis and add circuit breakers on the scoring model."
 ## Diagram
 `diagrams/ads-system.excalidraw`
@@ -8303,26 +9132,32 @@ Every classic system design question you will meet in FAANG / top-MNC interviews
 | 17 | Design a Ride-Sharing Service (Uber) | Hard | Uber, Lyft | [Chapter V — Uber](#uber) |
 | 18 | Design a Search Engine | Hard | Google, Amazon | [Case Study: Search Engine](#case-study-search-engine) |
 | 19 | Design a Distributed Cache | Medium | Meta, Amazon | [Case Study: Distributed Cache](#case-study-distributed-cache) |
-| 20 | Design a Pastebin | Easy | Amazon, Google | Practice (reuse URL Shortener + Dropbox pieces) |
-| 21 | Design a Video Sharing feed + stories | Medium | Meta | Practice (reuse Instagram) |
+| 20 | Design an API Gateway (auth + rate limiting + routing) | Medium | Amazon, Kong, Netflix | [Case Study: API Gateway](#case-study-api-gateway) |
+| 21 | Design an Event-Driven Order Pipeline (outbox + SAGA) | Hard | Uber, Amazon, Shopify | [Case Study: Event-Driven Order Pipeline](#case-study-event-driven-order-pipeline-outbox-saga) |
+| 22 | Design a Time-Series Database | Hard | Datadog, Prometheus, Amazon | [Case Study: Time-Series Database](#case-study-time-series-database) |
+| 23 | Design a Real-Time Analytics Dashboard | Hard | Meta, Datadog, Snowflake | [Case Study: Real-Time Analytics Dashboard](#case-study-real-time-analytics-dashboard) |
+| 24 | Design a Collaborative Editor (Google Docs) | Hard | Google, Notion, Figma | [Case Study: Collaborative Editor](#case-study-collaborative-editor-google-docs) |
+| 25 | Design a Hotel / Room Booking (Airbnb) | Hard | Airbnb, Booking.com, Amazon | [Case Study: Hotel / Room Booking](#case-study-hotel-room-booking-airbnb-bookingcom) |
+| 26 | Design a Food Delivery System | Hard | UberEats, DoorDash, Zomato | [Case Study: Food Delivery](#case-study-food-delivery-ola-zomato-doordash) |
+| 27 | Design a Social Graph Service | Hard | Meta, LinkedIn, Twitter | [Case Study: Social Graph Service](#case-study-social-graph-service) |
+| 28 | Design a Realtime Presence System | Medium | Meta, Discord, Slack | [Case Study: Realtime Presence](#case-study-realtime-presence-who-is-online-now) |
+| 29 | Design a Live Streaming Chat | Medium | Twitch, YouTube Live | [Case Study: Live Streaming Chat](#case-study-live-streaming-chat-real-time-polls-twitchyoutube) |
+| 30 | Design a Digital Wallet / UPI | Hard | Google Pay, PhonePe, Amazon | [Case Study: Payment / Digital Wallet](#case-study-payment-digital-wallet-upi) |
+| 31 | Design an E-Commerce Platform | Hard | Amazon, Shopify, eBay | [Case Study: E-Commerce Platform](#case-study-e-commerce-platform-amazon-shopify-style) |
+| 32 | Design a Pastebin | Easy | Amazon, Google | Practice (reuse URL Shortener + Dropbox pieces) |
+| 33 | Design a Video Sharing feed + stories | Medium | Meta | Practice (reuse Instagram) |
 
 ## Practice on your own (same skeleton)
 
-Higher-freq in interviews you should drill without looking:
+Most questions above are now **fully solved** in the Case Studies. The remaining drill-only items (reuse the same skeleton — Requirements → Estimation → Data → API → HLD → Detailed → Bottlenecks — on a whiteboard):
 
-- Design a Distributed Message Broker (done above — try from memory)
-- Design a News Feed with fan-out on read AND on write both stated (verbal)
-- Design an API Gateway with auth + rate limiting + routing
-- Design an Event-Driven Order Pipeline (use outbox + SAGA)
-- Design a Time-Series DB (metrics study is the template)
-- Design a Real-time Dashboard / Analytics (use K+ stream + storage)
-- Design a Content Delivery / Pre-warm system (CDN + edge)
-- Design a Hotel/Room Booking (ticketing variant)
-- Design a Logistics / Supply route optimizer (Uber + proximity combined)
-- Design a Realtime Presence system (WebSocket + Redis + sticky sessions)
-- Design a Distributed Tracing platform (see the Tracing chapter as template)
-- Do a full back-of-the-envelope drill on a product (see Formula Cheat-Sheet + Estimation Drills) — this is required in almost every round
-- Explain TCP three-way handshake + congestion control on a whiteboard (see TCP deep dive)
+- Design a Distributed Message Broker (solved as [Message Queue](#case-study-distributed-message-queue) — try from memory)
+- Design a News Feed with fan-out on read AND on write both stated (solved in [Social News Feed](#case-study-social-news-feed) — state both options verbally)
+- Design a Content Delivery / Pre-warm system (CDN + edge — see [CDN](#content-delivery-network-cdn))
+- Design a Logistics / Supply route optimizer (combine [Uber](#uber) + [Proximity](#case-study-proximity-service-yelp))
+- Design a Distributed Tracing platform (see [Tracing chapter](#distributed-tracing-and-observability) as the template)
+- Do a full back-of-the-envelope drill on a product (see [Formula Cheat-Sheet](#system-design-formula-cheat-sheet) + [Estimation Drills](#estimation-drills-fully-worked-practice-problems)) — this is required in almost every round
+- Explain TCP three-way handshake + congestion control on a whiteboard (see [TCP deep dive](#deep-dive-tcp-congestion-and-flow-control))
 
 ## Company-to-question cheat-sheet (from 2026 reports)
 
@@ -8344,7 +9179,7 @@ Higher-freq in interviews you should drill without looking:
 
 # Diagram Index
 
-All diagrams in this course are Excalidraw files in the `diagrams/` folder. To view/edit: open https://excalidraw.com and drag a `.excalidraw` file into the canvas (or click the file on GitHub after cloning). 45+ diagrams already exist; the following table is the map.
+All diagrams in this course are Excalidraw files in the `diagrams/` folder. To view/edit: open https://excalidraw.com and drag a `.excalidraw` file into the canvas (or click the file on GitHub after cloning). 85+ diagrams exist; the following table is the map.
 
 | # | Topic | File |
 |---|-------|------|
@@ -8414,6 +9249,19 @@ All diagrams in this course are Excalidraw files in the `diagrams/` folder. To v
 | 64 | Ad serving / auction | `diagrams/ads-system.excalidraw` |
 | 65 | TCP deep dive (3-way handshake, congestion) | `diagrams/tcp-congestion-control.excalidraw`, `diagrams/tcp-udp.excalidraw` |
 | 66 | Distributed tracing | `diagrams/distributed-tracing.excalidraw` |
+| 67 | API gateway / BFF (case study) | `diagrams/api-gateway.excalidraw` |
+| 68 | Event-driven order (outbox + SAGA) | `diagrams/event-order.excalidraw` |
+| 69 | Time-series database | `diagrams/time-series.excalidraw` |
+| 70 | Real-time analytics dashboard | `diagrams/analytics.excalidraw` |
+| 71 | Collaborative editor (OT/CRDT) | `diagrams/collab-editor.excalidraw` |
+| 72 | Hotel / room booking | `diagrams/hotel-booking.excalidraw` |
+| 73 | Food delivery | `diagrams/food-delivery.excalidraw` |
+| 74 | Social graph | `diagrams/social-graph.excalidraw` |
+| 75 | Realtime presence | `diagrams/presence.excalidraw` |
+| 76 | Live streaming chat | `diagrams/live-chat.excalidraw` |
+| 77 | Digital wallet / UPI | `diagrams/wallet.excalidraw` |
+| 78 | E-commerce platform | `diagrams/ecommerce.excalidraw` |
+| 79 | CI/CD pipeline | `diagrams/ci-cd.excalidraw` |
 
 
 To extend the gallery: export any new diagram to `diagrams/<topic>.excalidraw` and add a row here.
@@ -8528,47 +9376,47 @@ Use this repeatable structure for **every** system design question:
 ## Commonly Asked Questions by Difficulty
 
 ### Beginner (L4/E3 Level)
-| Question | Key Concepts | Companies |
-|----------|-------------|-----------|
-| Design a URL Shortener | Hashing, Base62, Database, Cache, Analytics | Google, Amazon, Meta |
-| Design a Rate Limiter | Token Bucket, Sliding Window, Redis, Middleware | Amazon, Stripe, Cloudflare |
-| Design a Key-Value Store | Consistent Hashing, Replication, CAP Theorem | Amazon (DynamoDB), LinkedIn |
-| Design a Notification System | Push/SMS/Email, Message Queue, Priority, Dedup | Amazon, Apple, Meta |
-| Design a Web Crawler | BFS/DFS, URL Frontier, Politeness, Dedup | Google, Bing, Amazon |
-| Design a Search Autocomplete | Trie, Prefix Matching, Ranking, Caching | Google, Amazon, Netflix |
-| Design a Pastebin | Object Storage, Hashing, TTL, Cache | Amazon, Google |
+| Question | Key Concepts | Companies | Solved at |
+|----------|-------------|-----------|-----------|
+| Design a URL Shortener | Hashing, Base62, Database, Cache, Analytics | Google, Amazon, Meta | [Chapter V](#url-shortener) |
+| Design a Rate Limiter | Token Bucket, Sliding Window, Redis, Middleware | Amazon, Stripe, Cloudflare | [Case Study](#case-study-rate-limiter) |
+| Design a Key-Value Store | Consistent Hashing, Replication, CAP Theorem | Amazon (DynamoDB), LinkedIn | [Case Study](#case-study-key-value-store-dynamo) |
+| Design a Notification System | Push/SMS/Email, Message Queue, Priority, Dedup | Amazon, Apple, Meta | [Case Study](#case-study-notification-system) |
+| Design a Web Crawler | BFS/DFS, URL Frontier, Politeness, Dedup | Google, Bing, Amazon | [Case Study](#case-study-web-crawler) |
+| Design a Search Autocomplete | Trie, Prefix Matching, Ranking, Caching | Google, Amazon, Netflix | [Case Study](#case-study-search-autocomplete) |
+| Design a Pastebin | Object Storage, Hashing, TTL, Cache | Amazon, Google | Practice (reuse URL Shortener + Dropbox) |
 
 ### Intermediate (L5/E4 Level)
-| Question | Key Concepts | Companies |
-|----------|-------------|-----------|
-| Design a Chat System | WebSocket, Message Queue, Presence, Storage | Meta (WhatsApp), Amazon (Chime) |
-| Design a Social Media Feed | Fan-out on Write/Read, Cache, Ranking, Graph | Meta (Facebook/X), LinkedIn |
-| Design a Photo/Video Sharing App | Object Storage, CDN, Feed, Stories, Search | Meta (Instagram), Snap |
-| Design a Video Streaming Platform | Transcoding, Adaptive Bitrate, CDN, Recommendation | Netflix, YouTube, Amazon |
-| Design a Ride-Sharing Service | Geospatial Indexing, Matching, ETA, Surge Pricing | Uber, Lyft, Grab |
-| Design a Food Delivery System | Real-time Tracking, Restaurant Matching, Routing | UberEats, DoorDash, Swiggy |
-| Design a Ticket Booking System | Inventory, Concurrency, Payment, Seat Selection | BookMyShow, Ticketmaster |
-| Design a Metrics/Monitoring System | Time-Series DB, Aggregation, Alerting, Dashboard | Datadog, Prometheus, Amazon |
+| Question | Key Concepts | Companies | Solved at |
+|----------|-------------|-----------|-----------|
+| Design a Chat System | WebSocket, Message Queue, Presence, Storage | Meta (WhatsApp), Amazon (Chime) | [Chapter V](#whatsapp) + [Presence](#case-study-realtime-presence-who-is-online-now) |
+| Design a Social Media Feed | Fan-out on Write/Read, Cache, Ranking, Graph | Meta (Facebook/X), LinkedIn | [Chapter V](#twitter) + [Case Study](#case-study-social-news-feed) |
+| Design a Photo/Video Sharing App | Object Storage, CDN, Feed, Stories, Search | Meta (Instagram), Snap | [Case Study](#case-study-photo-app-instagram) |
+| Design a Video Streaming Platform | Transcoding, Adaptive Bitrate, CDN, Recommendation | Netflix, YouTube, Amazon | [Chapter V](#netflix) |
+| Design a Ride-Sharing Service | Geospatial Indexing, Matching, ETA, Surge Pricing | Uber, Lyft, Grab | [Chapter V](#uber) |
+| Design a Food Delivery System | Real-time Tracking, Restaurant Matching, Routing | UberEats, DoorDash, Swiggy | [Case Study](#case-study-food-delivery-ola-zomato-doordash) |
+| Design a Ticket Booking System | Inventory, Concurrency, Payment, Seat Selection | BookMyShow, Ticketmaster | [Case Study](#case-study-ticket-booking-system) |
+| Design a Metrics/Monitoring System | Time-Series DB, Aggregation, Alerting, Dashboard | Datadog, Prometheus, Amazon | [Case Study](#case-study-metrics-and-monitoring) |
 
 ### Advanced (L6+/Staff Level)
-| Question | Key Concepts | Companies |
-|----------|-------------|-----------|
-| Design a Distributed Cache | Eviction, Consistency, Cache Stampede, warming | Meta (Memcached), Amazon (ElastiCache) |
-| Design a Distributed File Storage | Chunking, Dedup, Sync, Versioning, Metadata | Dropbox, Google Drive, Amazon S3 |
-| Design a Search Engine | Indexing, Ranking, Inverted Index, Crawling, ML | Google, Bing, Amazon |
-| Design a Collaborative Editor | CRDT vs OT, Real-time Sync, Conflict Resolution | Google (Docs), Figma, Notion |
-| Design a Payment System | Idempotency, Ledger, Reconciliation, PCI Compliance | Stripe, PayPal, Amazon Pay |
-| Design a Distributed Message Queue | Partitioning, Ordering, Consumer Groups, Durability | LinkedIn (Kafka), Amazon (SQS) |
-| Design a Ad Serving Platform | Real-time Bidding, ML Inference, Targeting, Billing | Google (AdSense), Meta, Amazon |
-| Design a Social Graph Service | Graph DB, Friend Recommendations, Privacy | Meta, LinkedIn, Twitter |
-| Design a Real-Time Gaming Leaderboard | Sorted Sets, Redis, Partitioning, Consistency | Amazon, Google, Epic |
-| Design a Distributed Locking Service | Leader Election, Consensus, Lease, fencing tokens | ZooKeeper, Chubby, etcd |
-| Design a Hotel/Airbnb Booking System | Calendar, Availability, Pricing, Search, Reviews | Airbnb, Booking.com, Amazon |
-| Design a Digital Wallet / UPI | Fund Transfer, Ledger, Settlement, Fraud Detection | Google Pay, PhonePe, Amazon Pay |
-| Design a Code Deployment Pipeline | Blue-Green, Canary, Feature Flags, Rollback | Amazon (CodeDeploy), Google |
-| Design an E-Commerce Platform | Catalog, Cart, Checkout, Search, Recommendations | Amazon, Shopify, eBay |
-| Design a Location-Based Service | GeoHash, S2, QuadTree, Nearby Search | Uber, Yelp, Tinder |
-| Design a Live Streaming Chat | WebSocket, Fan-out, Moderation, Emojis at Scale | YouTube Live, Twitch, Disney+ Hotstar |
+| Question | Key Concepts | Companies | Solved at |
+|----------|-------------|-----------|-----------|
+| Design a Distributed Cache | Eviction, Consistency, Cache Stampede, warming | Meta (Memcached), Amazon (ElastiCache) | [Case Study](#case-study-distributed-cache) |
+| Design a Distributed File Storage | Chunking, Dedup, Sync, Versioning, Metadata | Dropbox, Google Drive, Amazon S3 | [Case Study](#case-study-distributed-file-storage-dropbox) |
+| Design a Search Engine | Indexing, Ranking, Inverted Index, Crawling, ML | Google, Bing, Amazon | [Case Study](#case-study-search-engine) |
+| Design a Collaborative Editor | CRDT vs OT, Real-time Sync, Conflict Resolution | Google (Docs), Figma, Notion | [Case Study](#case-study-collaborative-editor-google-docs) |
+| Design a Payment System | Idempotency, Ledger, Reconciliation, PCI Compliance | Stripe, PayPal, Amazon Pay | [Case Study](#case-study-payment-and-checkout-system) |
+| Design a Distributed Message Queue | Partitioning, Ordering, Consumer Groups, Durability | LinkedIn (Kafka), Amazon (SQS) | [Case Study](#case-study-distributed-message-queue) |
+| Design a Ad Serving Platform | Real-time Bidding, ML Inference, Targeting, Billing | Google (AdSense), Meta, Amazon | [Case Study](#case-study-ad-serving-system) |
+| Design a Social Graph Service | Graph DB, Friend Recommendations, Privacy | Meta, LinkedIn, Twitter | [Case Study](#case-study-social-graph-service) |
+| Design a Real-Time Gaming Leaderboard | Sorted Sets, Redis, Partitioning, Consistency | Amazon, Google, Epic | [Case Study](#case-study-leaderboard-and-top-k-ranking-gaming) |
+| Design a Distributed Locking Service | Leader Election, Consensus, Lease, fencing tokens | ZooKeeper, Chubby, etcd | [Coordination chapter](#distributed-coordination-consensus-leader-election-and-distributed-locks) |
+| Design a Hotel/Airbnb Booking System | Calendar, Availability, Pricing, Search, Reviews | Airbnb, Booking.com, Amazon | [Case Study](#case-study-hotel-room-booking-airbnb-bookingcom) |
+| Design a Digital Wallet / UPI | Fund Transfer, Ledger, Settlement, Fraud Detection | Google Pay, PhonePe, Amazon Pay | [Case Study](#case-study-payment-digital-wallet-upi) |
+| Design a Code Deployment Pipeline | Blue-Green, Canary, Feature Flags, Rollback | Amazon (CodeDeploy), Google | [Case Study: CI/CD](#case-study-ci-cd-pipeline) |
+| Design an E-Commerce Platform | Catalog, Cart, Checkout, Search, Recommendations | Amazon, Shopify, eBay | [Case Study](#case-study-e-commerce-platform-amazon-shopify-style) |
+| Design a Location-Based Service | GeoHash, S2, QuadTree, Nearby Search | Uber, Yelp, Tinder | [Case Study](#case-study-proximity-service-yelp) |
+| Design a Live Streaming Chat | WebSocket, Fan-out, Moderation, Emojis at Scale | YouTube Live, Twitch, Disney+ Hotstar | [Case Study](#case-study-live-streaming-chat-real-time-polls-twitchyoutube) |
 
 ---
 
