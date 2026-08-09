@@ -1,12 +1,12 @@
 # System Design
 
-A comprehensive, complete guide to system design concepts, architecture patterns, and interview preparation for top MNCs and FAANG companies.
+A comprehensive, complete guide to system design concepts, architecture patterns, and interview preparation for top MNCs and FAANG companies — the complete study vault.
 
-_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 23 fully-worked case studies (28 total), an AI/ML & modern-systems chapter (recommendation, RAG/LLM, feature store, WebRTC, leaderboard, job scheduler, object storage, ads), a formulas & drills reference (cheat-sheet, estimation drills, TCP deep dive, distributed tracing, failure playbook), an interview answering framework, a mock run-through, a question bank, and 72+ Excalidraw diagrams._
+_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 23 fully-worked case studies (28 total), an AI/ML & modern-systems chapter (recommendation, RAG/LLM, feature store, WebRTC, leaderboard, job scheduler, object storage, ads), a formulas & drills reference, an interview-day cheat-sheet, and 72+ Excalidraw diagrams._
 
-> **Goal**: Master system design fundamentals and ace technical interviews at top tech companies — from basic networking to designing systems at Google/Amazon/Netflix scale, including AI/ML and 2026-era interview topics.
+> **Goal**: Master system design fundamentals and ace technical interviews at top tech companies — from basic networking to designing systems at Google/Amazon/Netflix scale, including AI/ML and modern-era interview topics.
 
-> **How to study:** See the [How to use this course (roadmap)](#how-to-use-this-course-roadmap) right after the table of contents.
+> **How to study:** Read in the order below (roadmap), open the matching Excalidraw diagram for each chapter, and finish with the interview-day cheat-sheet.
 
 
 
@@ -128,6 +128,7 @@ _Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpr
   - [Deep Dive: TCP, Congestion, and Flow Control](#deep-dive-tcp-congestion-and-flow-control)
   - [Distributed Tracing and Observability](#distributed-tracing-and-observability)
   - [Failure Handling and Degradation Playbook](#failure-handling-and-degradation-playbook)
+  - [Interview Day: The 1-Page Cheat-Sheet](#interview-day-the-1-page-cheat-sheet)
 - **Appendix (Practice & Reference)**
   - [Appendix: A Full Mock Interview Run-Through (URL Shortener)](#appendix-a-full-mock-interview-run-through-url-shortener)
   - [Question Bank (Master List)](#question-bank-master-list)
@@ -141,7 +142,7 @@ _Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpr
 
 # How to use this course (roadmap)
 
-This README is a complete, self-paced course. There is a recommended order:
+This README is a complete, self-paced course — my personal study vault, organized for interview prep. There is a recommended order:
 
 | Phase | What | Chapters | Outcome |
 |-------|------|----------|---------|
@@ -153,6 +154,7 @@ This README is a complete, self-paced course. There is a recommended order:
 | 6 | Interview skills | System Design Interviews (framework), How-to-Answer, Mock run-through | You can perform the interview dance |
 | 7 | Case studies | 5 deep + 15 solved + 8 AI cases | You have pattern memory for every classic question |
 | 8 | Master reference | Formula cheat-sheet, worked estimation drills, TCP deep dive, distributed tracing, failure playbook | Numbers + failure handling become second nature |
+| 9 | Interview day | The 1-page cheat-sheet | You walk in calm and structured |
 
 **Suggested pace:** 1-2 phases/week; repeat phase 7 twice — once reading, once reproducing on a whiteboard. See the FAANG Interview Guide at the end for study plans.
 
@@ -8027,7 +8029,7 @@ Where `MSS` = max segment size (~1460 B typical), `RTT` = round-trip time, `p = 
 
 ## Diagram for this chapter
 
-`diagrams/tcp-congestion-control.excalidraw` (downloaded/renamed from the working copy) + base `diagrams/tcp-udp.excalidraw`.
+`diagrams/tcp-congestion-control.excalidraw` (congestion/flow) + base `diagrams/tcp-udp.excalidraw`.
 
 # Distributed Tracing and Observability
 
@@ -8150,6 +8152,78 @@ The consistent sentence: **"degraded fetches, no hard failure; log the miss."**
 ## Diagram for this chapter
 
 `diagrams/disaster-recovery.excalidraw` (base failure diagram) + `diagrams/circuit-breaker.excalidraw`.
+
+# Interview Day: The 1-Page Cheat-Sheet
+
+> Print this page. Everything an interviewer will evaluate in a 45-minute design round, reduced to a single working order. Review it the night before and literally one hour before the interview.
+
+## The first 3 minutes (memorize this opening)
+
+```
+"Before I design anything — four questions:
+1. What problem exactly?  (scope & users)
+2. Scale?                 (# users, DAU, QPS, retention)
+3. Expectations? (latency p99, availability, consistency)
+4. What's explicitly out of scope?"
+```
+
+Then: "Let me state my requirements back so we're aligned." — **talk, don't code.**
+
+## The 45-minute clock (suggested split)
+
+| Min | Phase | Deliverable |
+|---|---|---|
+| 0-3 | Clarify (4 questions) | one line: what/scale/expectations |
+| 3-7 | Estimation | QPS, storage, bandwidth, nodes in 3x3 grid of numbers |
+| 7-15 | High-level design | boxes: &lt;clients&gt; → LB → services → DB/cache/queue (312) |
+| 15-30 | Deep dive ×2 | sharding, caching, replication, consistency per box |
+| 30-38 | Bottlenecks | top 3: hot key, DB growth, partial failure |
+| 38-45 | Wrap | SLOs, monitoring, DR, next steps |
+
+## What to draw at each step (the DICT checklist)
+
+- **D**ata flow arrows — show writes in, reads out (two colors).
+- **I**nterfaces — name each API (feed.get, post.create).
+- **C**hoose storage per entity + justify (SQL vs KV vs blob).
+- **T**radeoffs — "could improve A at the cost of B; I choose B because…"
+
+Then wipe & redraw once: "Now let I walk through the user flow path-by-path" — draw a single request end-to-end.
+
+## The 4 must-answer questions interviewers love
+
+1. "What if we get 10x more traffic?" → scale path (more nodes, cache CR, sharding).
+2. "That DB will get hot — how do you fix it?" → cache, read replicas, shard key.
+3. "What happens if this service fails?" → degrade (cache/replica/fallback), circuit, retry w/ jitter.
+4. "How do you know it's healthy?" → metrics p50/p95, SLO, logs, alerts.
+
+## Phrases that upgrade your answer (steal these)
+
+- "I want to **fail safely** — so I'd put a cache / replica here."
+- "This is a **write-mostly** workload → Kafka + async consumers."
+- "I'd cache the **hot-10%**; the tail served from storage."
+- "Replication gives durability; **r+w>N** gives consistency."
+- "Let me **bound these costs**: memory, bandwidth, and # nodes per request."
+
+## The 3 death-traps (never do)
+
+1. Design for a single user -> no one asks; always start with DAU/QPS.
+2. Jump to write code before stating assumptions.
+3. Leave a box on your diagram you can't explain — label every arrow.
+
+## Night-before + D-day checklist
+
+- [ ] Re-drill the Rate Limiter + a KV-store sketch from memory (fast win).
+- [ ] Re-open Formula Cheat-Sheet; rewrite it once on paper.
+- [ ] Sleep; arrive hydrated; the interviewer wants a calm person.
+- [ ] 10 min before: recurse the "45-minute clock" on a post-it.
+
+## One-liner to close the interview
+
+"Happy to go deeper on [sharding / caching / consistency] — and here's my next step: add load testing + SLOs."
+
+## Diagram for this chapter
+
+`diagrams/back-of-the-envelope.excalidraw` (the numbers you'll need on the board).
 
 # Appendix: A Full Mock Interview Run-Through (URL Shortener)
 
@@ -8342,6 +8416,24 @@ To extend the gallery: export any new diagram to `diagrams/<topic>.excalidraw` a
 
 > **Note on embedded images in this README:** the concept chapters embed PNG diagrams hosted from the reference course. If any image is slow to load, open the matching `.excalidraw` file locally — it contains the same diagram as structured JSON you can re-render in Excalidraw.
 
+# About the Author
+
+Hi, I'm [Aditya Shirsatrao](https://github.com/adityashirsatrao007).
+
+This repository is my complete, self-paced **system design study vault** — everything I've gathered and organized to prepare for FAANG / top-MNC system design interviews. I turned it into a course so I could review it anywhere, add to it continuously, and (hopefully) help anyone else going through the same prep.
+
+**What I used to build it:**
+- The excellent [System Design Course](https://github.com/karanpratapsingh/system-design) by Karan Pratap Singh as the **foundation** (I keep it as the base and build on it).
+- My own notes and study drills layered on top — advanced building blocks, 23 worked case studies, AI/ML & modern systems (recommendation, RAG/LLM, feature store, WebRTC, leaderboard, job scheduler, object storage, ads), a formula cheat-sheet, estimation drills, a TCP deep-dive, distributed tracing, a failure playbook — plus an interview-day cheat-sheet.
+- Every diagram is an editable [Excalidraw](https://excalidraw.com) file in [`diagrams/`](https://github.com/adityashirsatrao007/system-design/tree/main/diagrams).
+
+**Why it's structured this way:** interviews reward *understanding, not memorization*. So every case study follows the same skeleton (Requirements → Estimation → Data model → API → HLD → Detailed → Bottlenecks → "How to say it"), and the reference chapters give you the numbers and reproducibility instead of just a read-through.
+
+If you find this useful (or find an error), open an issue or PR — I actually read them.
+
+— Aditya
+
+
 # Next Steps
 
 Congratulations, you've finished the course!
@@ -8371,9 +8463,9 @@ It is also recommended to actively follow engineering blogs of companies putting
 
 Last but not least, volunteer for new projects at your company, and learn from senior engineers and architects to further improve your system design skills.
 
-I hope this course was a great learning experience. I would love to hear feedback from you.
+I built this vault while preparing for system design interviews, and I keep improving it as I learn. If something here helped you, or if you've spotted an error, feel free to open an issue or PR — feedback genuinely makes this better for everyone.
 
-Wishing you all the best for further learning!
+Practice deliberately, stay curious, and all the best for your interviews!
 
 # References
 
