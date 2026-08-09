@@ -8,7 +8,6 @@ _Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpr
 
 > **How to study:** See the [How to use this course (roadmap)](#how-to-use-this-course-roadmap) right after the table of contents.
 
-
 # Table of contents
 
 - **Getting Started**
@@ -7148,7 +7147,7 @@ App layer → [cache client/library → consistent-hash ring → cache nodes]
   - **Discriminative / supervised**: input → label/score (fraud, ranking). Input features come from data store.
   - **Generative / LLM**: tokens in → tokens out. Runs on GPU, expensive, adds latency + context management.
 
-- **Components of /ML systems ("the ML pipeline"):**
+- **Components of an ML system ("the ML pipeline"):**
   - Data / **feature store** (fresh + historical features)
   - **Training pipeline** (data prep, training, eval, model registry)
   - **Model serving** (inference endpoint, batching, GPU/CPU sizing, canary)
