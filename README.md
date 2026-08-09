@@ -1,5 +1,9 @@
 # System Design
 
+**Copyright (c) 2026 Aditya Shirsatrao.** This guide is for personal study only.
+Redistribution, republishing, or commercial use is not permitted (see
+[LICENSE](LICENSE)).
+
 A comprehensive, complete guide to system design concepts, architecture patterns, and interview preparation for top MNCs and FAANG companies — the complete study vault.
 
 _Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 23 fully-worked case studies (28 total), an AI/ML & modern-systems chapter (recommendation, RAG/LLM, feature store, WebRTC, leaderboard, job scheduler, object storage, ads), a formulas & drills reference, an interview-day cheat-sheet, and 72+ Excalidraw diagrams._
