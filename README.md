@@ -2,11 +2,12 @@
 
 A comprehensive, complete guide to system design concepts, architecture patterns, and interview preparation for top MNCs and FAANG companies.
 
-_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 15 fully-worked case studies (20 total), an interview answering framework, a mock run-through, a question bank, and 62+ Excalidraw diagrams._
+_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 23 fully-worked case studies (28 total), an AI/ML & modern-systems chapter (recommendation, RAG/LLM, feature store, WebRTC, leaderboard, job scheduler, object storage, ads), an interview answering framework, a mock run-through, a question bank, and 70+ Excalidraw diagrams._
 
-> **Goal**: Master system design fundamentals and ace technical interviews at top tech companies — from basic networking to designing systems at Google/Amazon/Netflix scale.
+> **Goal**: Master system design fundamentals and ace technical interviews at top tech companies — from basic networking to designing systems at Google/Amazon/Netflix scale, including AI/ML and 2026-era interview topics.
 
 > **How to study:** See the [How to use this course (roadmap)](#how-to-use-this-course-roadmap) right after the table of contents.
+
 
 # Table of contents
 
@@ -110,6 +111,16 @@ _Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpr
   - [Case Study: Photo App (Instagram)](#case-study-photo-app-instagram)
   - [Case Study: Search Engine](#case-study-search-engine)
   - [Case Study: Distributed Cache](#case-study-distributed-cache)
+- **Chapter VIII (AI/ML & Modern Systems)**
+  - [AI/ML Systems Design Foundations](#aiml-systems-design-foundations)
+  - [Case Study: Recommendation System (Netflix)](#case-study-recommendation-system-netflix)
+  - [Case Study: RAG and LLM System](#case-study-rag-and-llm-system)
+  - [Case Study: Feature Store (ML Platform)](#case-study-feature-store-ml-platform)
+  - [Case Study: Real-Time Video Conferencing (WebRTC)](#case-study-real-time-video-conferencing-webrtc)
+  - [Case Study: Leaderboard and Top-K Ranking (Gaming)](#case-study-leaderboard-and-top-k-ranking-gaming)
+  - [Case Study: Distributed Job Scheduler](#case-study-distributed-job-scheduler)
+  - [Case Study: Object Storage (S3)](#case-study-object-storage-s3)
+  - [Case Study: Ad Serving System](#case-study-ad-serving-system)
 - **Appendix (Practice & Reference)**
   - [Appendix: A Full Mock Interview Run-Through (URL Shortener)](#appendix-a-full-mock-interview-run-through-url-shortener)
   - [Question Bank (Master List)](#question-bank-master-list)
@@ -7122,6 +7133,613 @@ App layer → [cache client/library → consistent-hash ring → cache nodes]
 ## Diagram
 `diagrams/caching.excalidraw`.
 
+# AI/ML Systems Design Foundations
+
+> **Why this matters (2026):** Many FAANG and MNC interviews (Google, Meta, Amazon, Microsoft, OpenAI, Uber, Netflix, fintech) now include at least one **AI/generative system design** round — recommenders, RAG/LLM pipelines, feature stores, search ranking, or vertical deployments (ads, risk, health curve). This chapter gives the vocabulary; the case studies that follow apply it.
+
+## Core vocabulary (know these cold)
+
+- **Online vs Offline inference:** 
+  - *Offline:* batch precompute model outputs (e.g., nightly "related items" tables) — cheap, high latency allowed, easy to A/B.
+  - *Online:* real-time scoring at request time — needs low latency, model served behind an endpoint, caching + fallback.
+  - The same concept behind every ML design: **"what can be precomputed vs what must be computed live"**.
+
+- **Two model-interaction worlds:**
+  - **Discriminative / supervised**: input → label/score (fraud, ranking). Input features come from data store.
+  - **Generative / LLM**: tokens in → tokens out. Runs on GPU, expensive, adds latency + context management.
+
+- **Components of /ML systems ("the ML pipeline"):**
+  - Data / **feature store** (fresh + historical features)
+  - **Training pipeline** (data prep, training, eval, model registry)
+  - **Model serving** (inference endpoint, batching, GPU/CPU sizing, canary)
+  - **Feedback / logging** (labels via user behavior → retraining loops)
+
+## The three arrays you must know
+
+**1. The feature store** — a system that stores, computes and serves features (user age, item price, running engagement distribution) with two sides:
+- **Offline store** for training (arbitrary slices of history, Spark/Presto),
+- **Online store** for inference (low-latency key-value, e.g., Redis/Cassandra/Druid).
+Consistency: point-in-time correctness — no label leakage (features only from before prediction time).
+
+**2. Vector search & approximate nearest neighbors (ANN)** — embedding → `[ ]` vectors; search top-K nearest across billions:
+- **HNSW / IVF-PQ / FAISS** — the main libraries.
+- HNSW = navigable graph, good recall/Latency, memory-heavy. IVF-PQ = quantized, cheap memory, lower recall.
+- Deployed as a dedicated **vector database/service** (Pinecone, Milvus, Vespa, Qdrant) scaled by sharding + replicas.
+
+**3. Model registry + experiment platform** — metadata store of trained models, their versions, metrics, and I/O signature; the "git for models"; enabling canary, rollback, A/B.
+
+## Typical ML system interview arc
+
+1. **Clarify**: cold start OK? Latency budget? Training freshness (daily vs streaming)? Skews (user/item counts)?
+2. **Two-system view** (draw BOTH):
+   - *Offline*: data → features → training → registered model.
+   - *Online*: request → feature fetch → inference → ranked/response → logged.
+3. **Deeper disclosures (choose 1-2)**, each with a tradeoff and real technique:
+   - Cold start (new user/item) → defaults, popularity backfill, hybrid filtering.
+   - Personalization vs scale (compute @ match) → recall stage (constrain candidates) + rank stage (score).
+   - Staleness vs freshness of model → daily retrain vs online learners.
+4. **Reliability**: model unavailability → explicit fallback rules (popularity), shadow traffic, A/B, drift monitoring.
+
+## One-liner "script" you can reuse
+
+> "I'll split the system into offline (features → train → model registry) and online (features → inference → rank → log), with a feature store as the bridge. The candidate list is limited by a recall stage, then online scoring ranks the top H. Every model ships with its feature snapshot and A/B gate; we monitor live input drift and fall back to rules if the model errors."
+
+## Related diagram
+`diagrams/ml-system-design.excalidraw` (see Diagram Index).
+
+# Case Study: Recommendation System (Netflix)
+
+## What is it?
+Pick items each user will engage with (watch/buy/click) from a catalog of millions, at thousands of QPS, personalized while staying fresh.
+
+## How to approach
+Interviewers test whether you split the problem into the classic **three-stage funnel**: elicitation → recall (candidates) → scoring/rank — and whether you handle **cold start** and **real-time updates**.
+1. Clarify: scope (homepage banner? next-row? directly personalized feed?), latency, model type (rankable), freshness.
+2. Draw offline + online in the same diagram.
+
+## Requirements
+- (F) Rank N items for a user on request; respect filters (explicit "not interested", region, rating).
+- (N) p99 < 150ms; 10k-100k QPS; candidates from catalog of 1M+; personalize at scale; deal with new users/items.
+- (E) Explanation surfaces ("because you watched X"), multi-signal (engagement, freshness, explicit rating).
+
+## Estimation (compact)
+```
+10M DAU, 50 items/homepage → served rankings ~ 500M/day
+Recall stage: candidate pool per user ~ 1-2k (from graphs + popularity + trending)
+Online scoring: top-200 scored/filtered per request; model GPU + CPU hybrid
+Feature stores: embeddings (user/item) + engagement counters → ~ tens of GB hot online, TB offline
+```
+
+## Data model
+- `user_events(user_id, item_id, action, ts)` — streamed via Kafka (implicit labels).
+- `user_embeddings`, `item_embeddings` — cosine similarity soul of recommendation.
+- `scored_items(user_id, item_ids[], score, expiry)` — precomputed offline cache.
+- Feedback/`engagement_stats(days, item)` aggregates for backfill.
+
+## API design
+```http
+GET /reco/home?userId=u&limit=30&ctx=region:in   -> { items:[{itemId, score, reason}] }
+POST /events { userId, itemId, action, meta }    -> async ingestion
+POST /reco/explain/{user}/{item}                  -> { reasons: [...], weights: [...] }
+```
+
+## High-level design (draw two lanes)
+```
+OFFLINE: behavior logs -> feature store -> training (collab filter + content)+ embeddings
+         -> precompute top-per-user (~sample Log per user) -> tabled cache (Redis/table)
+ONLINE : realtime events -> quick engagement signal -> candidates set assembled
+         -> online rank (configurable mix: log-odds behavior + item quality + penalties)
+         -> final 30 items with reasons -> respond
+```
+- **Recall** is the place to trim candidates: neighborhood / swing graphs (billion-scale collaborative), approximate-vect KNN by embedding (path FAISS), content bands, popular trends fallback.
+
+## Detailed design
+- **Top-K per user cache** is precomputed; the ONLINE rank is cheap computation on a small candidate set (score vectors), no need to GPU-rank all catalog.
+- **Cold start** — new user: population-based recs (popularity + regional + "because trending"), then gradually shift to user-specific as events accumulate (hybrid).
+- **Staleness/freshness**: two versions — "static profile recs" (daily) + "real-time tail" (last 30 min of sessions) blended with fraction model.
+- **Explanations**: derive "impact sources in score decomposition" & present reason string from top source.
+- **Reliability**: explicit filter list + popularity fallback; a/b gates; drift alerts (rec diversity, niche ratio).
+
+## Bottlenecks & follow-ups
+- "New item warms up?" → content embeddings + engagement-based exploration (bandit) until it converges.
+- "Scale to rankings in 150ms?" → candidate recall is a lookup (top-K cache), online scoring on CPUs; GPU rack serves near-instant for fallback.
+- "Bias (popularity bias / feedback loops)?" → sample with exploration, disentangle engagement vs relevance, debias features.
+
+## How to say it in the interview
+> "I treat recommendation as a two-stage pipeline: offline commends a per-user candidate list (embedding + collab filtering) cached in a scoring table; online I blend it with the last-minute activity, apply constrained ranking (filters) and return with an explanation. New users get popularity/exploration default; the model is retrained daily with a feature snapshot, features via the feature store, and I log from the loop for A/B control. If the model service briefly errors, rankings fall back to rules so the page never fails."
+
+## Diagram
+`diagrams/recommendation-system.excalidraw`
+
+# Case Study: RAG and LLM System
+
+## What it is
+A service that answers questions about a private/ever-changing corpus by **retrieving the relevant snippets first, then having an LLM generate an answer grounded in them** (Google-style AI search, enterprise copilots, support bots).
+
+## How to approach
+The parts interviewers probe: **the ingestion/index path**, **the retrieve path**, **the generation path**, and **evaluation/hallucination control**.
+1. Clarify: corpus size & update cadence (docs, PDFs; near-real-time or batch?), latency budget (interactive < 2-4s at p95?), quality bar (citations required?), multi-tenancy.
+2. Core loop: docs → chunk → embed → index; query → embed → ANN search → top-k → LLM with context → grounded answer + citations.
+
+## Requirements
+- (F) Ingest docs (PDF, markdown, internal pages), answer in grounded (evidence-attributed) manner, stream responses, support filters (namespace/tenant), keep citations per answer.
+- (N) p95 < 3s total; scale to 100k queries/day to + huge body of docs; each query MUST have source evidence.
+- (E) Entity/table of contents answers, multi-hop retrieval, convo memory, admin moderation.
+
+## Estimation
+```
+e.g., 50M documents; av 6KB → ~300 GB; chunk 512 tokens (~2KB) → ~25M chunks
+Embedding dim common 1536 (or 768); vector DB indexes 25M vectors
+Query path: embed(q) ~ tens of ms; ANN top-100 + rerank (MS ~ 100ms); LLM generate 200-500 tok ~ 1-3s GPU
+GPU fleet sized to concurrent generation; cache common/similar queries (emb + answer) heavily
+```
+
+## Data model / plumbing
+- `chunks(chunk_id, doc_id, text, sha256, created_at)`
+- `embeddings` in a vector DB (Milvus/Pinecone/Qdrant or Opensearch k-NN); metadata filters (tenant, doc_type).
+- `docs_meta(doc_id, title, source_url, version, status)`.
+- `index_sync` — a pipeline marking "changed docs → re-embed → swap" using events from docs platform.
+
+## API design
+```http
+POST /queries { question, namespace, topK, stream? } -> { answer, citations[], latency }
+POST /ingest { docId, sourceUrl, tenant, format }      # async; returns index status
+GET  /eval  { querySetId }                             # offline eval harness
+```
+
+## High-level design (draw loops)
+```
+INGEST: repo/docs events -> worker -> parse -> chunk (overlap) -> embed (GPU) -> ANN store + cache
+QUERY:  user question -> rewrite/router (and maybe query expansion) -> embed -> retrieve top-K
+          -> re-rank (cross-encoder) -> pack prompt (system + top-K context + tokens quota)
+          -> LLM generate (stream tokens; JSON; with citations = doc ids)
+          -> post-filter (safety, length) -> respond + citation list
+FEEDBACK: thumbs/logged -> eval harness (offline golden set) + drift monitor
+```
+
+## Detailed design
+- **Chunking & rerank**: overlap-aware chunks reduce lost context; top-K (e.g., 20) → cross-encoder rerank → final 5-8 chunks (much better accuracy than pure vector top-K).
+- **Hybrid retrieval:** combine dense ANN + sparse (BM25) to handle exact names/IDs; merge by score (RRF). This is the "which" most candidates miss — say it.
+- **LLM gate:** context length budget + "answer only from context" system prompt; if relevance low → refuse / say "not in the corpus" (reduces hallucination).
+- **Scale & cost:** generation is GPU-bound; cache exact & near-duplicate queries (semantic cache = smaller embed + LLM reply reuse), and batch/offline answers for popular ones; multi-tenant reasoning isolation.
+- **Reliability:** embedder fail → return BM25-only (degrade); LLM timeout/overload → circuit breaker → return retrieved passages with snippet (graceful); evaluate on a golden eval set gate releases.
+
+## Bottlenecks & follow-ups
+- "How do you stop hallucinations?" → chunk boundaries, "answer only from provided context", refusal path, citations are the mitigation.
+- "Latency?" → ANN recall is fast; biggest is LLM — use smaller model for easy queries, cache.
+- "Fresh data mid-day?" → event-driven re-embed; indexes swap; document-level replace, no full rebuild.
+- "Multi-tenant" → tenant filter in metadata at retrieval + namespace partitioned index.
+
+## How to say it in the interview
+> "Ingest: parse docs into overlap-aware chunks, embed, index in an ANN vector store carrying tenant/type metadata. Query: embed, retrieve top-K with hybrid dense+sparse recall, cross-encode rerank down to ~5 context chunks, then generate with only that context and citations, with a refusal path when nothing is relevant. I stream, cache similar queries, and if LLM is down I degrade to returning retrieved passages. Evaluation runs on a labeled golden set for feedback."
+
+## Diagram
+`diagrams/rag-system.excalidraw`
+
+# Case Study: Feature Store (ML Platform)
+
+## What is it?
+The system that lets ML teams define a feature once and reuse it for both **training** (offline, historical) and **serving** (online, low-latency), with **consistency between the two** — the heart of reliable ML engineering.
+
+## How to approach
+1. Clarify: who consumes it (training jobs + online services), freshness needs, feature kinds (user/profile counters, event aggregates, embeddings), governance requirements.
+2. Nail the single most important idea: **point-in-time correctness** — features used at prediction time must not have seen the future (no label leakage). That's the whole reason to have an offline+online store split.
+3. Architecture: writers (streams/batch) → compute → offline store + online store, with a metadata layer binding versions.
+
+## Requirements
+- (F) Define features (name, type, owner, how computed); materialize for training (historical slices) and online (current values); consistent schema.
+- (N) Online reads sub-ms/ms p99 at high QPS; offline reads of TB-scale slices; freshness for streaming features 1-5 min; backfill capability.
+- (E) Versioning, lineage, monitoring (staleness, drift, offline/online skew).
+
+## Types of features and where they live
+
+| Kind | Example | Offline | Online |
+|------|---------|---------|--------|
+| Slow-moving (profile attributes) | age, segment | batch table | KV cache (Redis/Cassandra) |
+| Fast aggregate | "clicks in last 5 min", "avg price day" | historical via pipeline | streaming-joined KV |
+| Item/content | description, popularity score | snapshot table | KV (precomputed) |
+| Request-time | device, context | n/a | computed in request path |
+
+## Estimation (compact)
+```
+10k features × 100M keys (avg 10 cum cores/user) → online KV hundreds of GB–TB
+Training slice: 30 days × 100M rows × featured width → TBs; compute by Spark/Presto daily
+Online QPS up to 100k; p50 < 5ms per feature fetch; cache-aware, hot keys
+```
+
+## Data model
+- `features` registry: name, type, owner, compute definition (versioned).
+- Offline: columnar slices `(entity_id, event_ts, feature_name, value)` — big data joins.
+- Online: KV `feature_id:entity_id -> latest_value + version`.
+
+## API design
+```http
+GET    /features/{name}/{entity}              # online fetch (single / batch)
+POST   /features/fetch { names[], entity } -> { values }
+GET    /features/offline/{name}?asof=2026-08-09&limit=..   # training slice
+POST   /features/register { name, schema, compute }        # definitions
+```
+
+## High-level design
+```
+Sources (app events, DB CDC, model outputs) 
+   -> [feature pipeline: batch (daily) + stream (per-second/minute) + windowed agg]
+   -> OFFLINE store (Spark/Presto tables in lake) for training
+   -> ONLINE store (Redis/Cassandra keyed feature_id:entity_id) for serving
+   -> metadata/catalog: feature definitions + versions; lineage from source to store
+Consumers: training job pulls by point-in-time key join; model server fetches online batch
+```
+
+## Detailed design
+- **Point-in-time correctness** — train on a join of labels with **the feature values as-of** each event's timestamp (asof-join), never the current value. The offline store exposes `get_features(entity, as_of=ts)`.
+- **Online KV**: key = `feature_id:entity_id`; value = latest version+value; support multi-fetch (batch to cut RTT); Redis cluster with rep, Cassandra for larger.
+- **Freshness**: batch freshness daily; streaming features updated by consumers (async queue), writes are idempotent upserts.
+- **Consistency guarantee**: same feature names/schemas/types in both stores; a validation job compares offline vs online distributions and alerts (drift).
+- **Governance**: definitions in code (YAML/Python), versioning; feature keys (pk schema), registry as single source of truth; every model ships with the exact feature versions it needs.
+- **Reliability**: materialization is idempotent (repeated batch runs safe); if online store misses → return default/fallback value defined per feature (not NaN).
+
+## Bottlenecks & follow-ups
+- "Training vs serving skew?" → point-in-time store + online/offline checks.
+- "High cardinality features / millions of entities?" → design keys as `feature_id:partition`; streaming+incremental reactors; batch recompute offpeak.
+- "What if the online store lags by 10 min?" → that's the freshness SLA; consumers must tolerate; use change-data-capture of sources.
+- "You said use the same store?" → interviewers love the clarification: real systems have distinct offline/online but shared definitions.
+
+## How to say it in the interview
+> "I'll centralize feature definitions in a registry/catalog, production their materialization through a batch + streaming pipeline into two stores: an offline, historical columnar layout for point-in-time training joins, and an online low-latency KV for live inference. The offline and online values share schema + version so training and serving can't diverge (point-in-time correctness). I monitor staleness and drift and treat re-compute as idempotent upserts."
+
+## Diagram
+`diagrams/feature-store.excalidraw`
+
+# Case Study: Real-Time Video Conferencing (WebRTC)
+
+## What is it?
+Multi-party real-time audio/video calls with hundreds of participants, sub-500ms end-to-end latency, screen sharing, chat, and resilience to poor networks. The hardest interview point: **"how do media streams actually flow?"**
+
+## How to approach
+1. Clarify: participant scale (2-8 small vs 100-1000 webinars), latency focus, recording/sharing, H264 vs VP9, region.
+2. The two data planes to design: **signaling (low traffic, control)** and **media (high throughput, real-time)**.
+3. The three media topologies every candidate must be able to compare: **mesh, SFU (selective-forwarding-unit), and MCU (mixing)**.
+
+## Topology comparison (say this table)
+
+| | Mesh (P2P) | SFU | MCU |
+|---|---|---|---|
+| Model | everyone sends to everyone | server forwards each participant's stream | server mixes audio/video into one stream |
+| Upload/CPU cost | high (n^2) | low (receive-1-send-n uplink) | highest on server |
+| Scale ceiling | ~4-6 users | hundreds-thousands (meet) | heavy, few per machine |
+| Why choose | small rooms | **industry standard for video conf** | older/juristic TV qualities |
+Use **SFU** for plain scalable rooms; **P2P mesh** for small (<4) ad-hoc; MCU only niche.
+
+## Requirements
+- (F) Multi-participant A/V, screen sharing, chat, mute/unmute, kick, raised hand; recording; viewing-only participants.
+- (N) E2E latency < 600ms (audio < 150ms round-trip speech), availability ~ 99.9% per room, graceful degradation on bad network, no echo, video continuity.
+- (E) Simulcast/transcodings, low-bandwidth mode, multi-region room placement.
+
+## Estimation
+```
+1-10K concurrent rooms; ~10 echo-avg participants → 100k-1M RTP sessions
+Per participant: sending 500k-1.5Mbps (video) → SFU forward cost = N x uplink (per room)
+Media bytes/day can be Tbps aggregate at peak — the SFU fleet dominates
+Signaling (control) is tiny but latency-sensitive (SIP/WebSocket + turn-channel)
+```
+
+## Data model
+- Signaling: `rooms(room_id, host_id, region, state)`, `participants(room_id, user_id, joined_at)`.
+- Media: no durable store — SFU relays in-memory RTP stream references.
+- Session metadata (bitrate, codec) kept in memory + monitoring counters.
+
+## API design (control plane)
+```http
+POST /rooms { topic, privacy }          -> { meetingCode }
+POST /rooms/{id}/join { userId, device }
+PATCH /rooms/{id}/streams { participant, video:enabled|disabled }
+```
+
+## High-level design
+```
+Participants -> [load-balancer] -> Gateway(s) (sockets/SDLP signaling)
+        -> Collaboration server (rooms) --- session info (participants, routes)
+        -> [SFU / media server cluster] (WebRTC media path; region-local; high bandwidth)
+Media rule: every participant sends ONE uplink to its assigned SFU Region node;
+SFU forwards streams to all others (selective forwarding, not mixing/transcoding for main);
+Audio mixing + reduce video for weaker viewers (simulcast layered scalability).
+Signaling: WebSocket/Deploy (STUN/TURN for NAT traversal) — TURN relays when P2P impossible.
+```
+
+## Detailed design (the bits interviewers prize)
+- **Choose SFU over MCU for most multi-party rooms** (mixing/transcoding is CPU heavy; forwarding scales). Use small SFU per room, a room pinned to one SFU cluster.
+- **NAT traversal** — each client does STUN; falls into **TURN** (cell-phone-level relay) when symmetric NAT; TURN is expensive bandwidth, allocate carefully.
+- **Layered/adaptivity** — use **SVC/TLS layered video (VP9/AV1)**: each client receives the base + fitted layer matching its bandwidth; SFU drops upper layers under congestion. Audio first (WebRTC adaption), video/frame drop, then resolution DICTIONARY.
+- **Choreography:** signaling for join/leave/mute must ALL participants; use read-relay via gateway (exponential your WebSocket needs).
+- **Privacy/security** — E2EE optional (participant-key), DTLS-SRTP media encryption mandatory (SRTP), room hashes, connection caps.
+- **Resilience** — room switch = seamless (new SFU join/leaves, media cream); record via SFU tapping into recording streams; regional placement via meeting location (room created in lowest-latency region).
+
+## Bottlenecks & follow-ups
+- "Echo / feedback?" → AEC, denoise applier at the client side.
+- "Bad network?" → UDP + FEC + congestion controller (WebRTC GC), codec bitrate adaptation.
+- "1000-viewer webinar?" → SFU + AV1 low-bitrate layers; throttle the number of high-resolution sends; research MCU only for specialized broadcast mixing.
+- "Bandwidth at city scale?" → scale out SFU fleet per region, cap.
+
+## How to say it in the interview
+> "I'd use an SFU-based WebRTC topology: signaling on WebSockets over a chatty relay, and every client sends a single stream to an SFU in its closest region; the SFU selectively forwards to room members, picking video layers by each viewer's bandwidth. NAT traversal via STUN with TURN relay as fallback, media encrypted over DTLS-SRTP. Recording taps the SFU; rooms recover onto a redundant node with a server-side state bus."
+## Diagram
+`diagrams/webrtc-sfu.excalidraw`
+
+# Case Study: Leaderboard and Top-K Ranking (Gaming)
+
+## What is it?
+Maintain global + per-region + per-league rankings of player scores in near-real-time (update on every match/score) and serve "my rank", "top 100", "my neighbors" quickly for 50M-100M players.
+
+## How to approach
+The critical realization: **updates are frequent; ranking is read-heavy but you only need top-K and relative order, not a full sort of everyone.** Pick a structure: sorted-by-score index (Redis ZSET), a data structure for top-K events, or an LSM/table with weekly cutpoints.
+1. Clarify: update freq (per kill/serving vs per match-end), set size, ranking scope (global/region/friends), APIs needed (rank of user, neighbors of user, top-K page, percentile).
+2. The design tension: **exact global ordering at 100M scale is hard**; most games accept "exact within a band + approximate beyond".
+
+## Requirements
+- (F) Record score updates; serve top-100 global + per region; get rank of a specific player; neighbors around a rank; tie-break by earlier timestamp; reset each season.
+- (N) Update latency < 50-100ms visible; read p99 < 30ms; 100M+ players; tolerate short inconsistency window (retry/write-behind).
+- (E) Percentile curves, archiving, distributions of score.
+
+## Estimation
+```
+Player base 50M; updates/day 200M → ~2.3k/s average, 7k peak
+Reads (top-K, user rank) much higher: 1k-10k/s
+Score space: e.g., integer mins 0-10^6; ~1M distinct scores buckets to consider
+Storage: records per user small (id, score, ts) → tens of GB per season
+```
+
+## Design options (know all three)
+1. **Redis sorted set** (`ZADD`) — the "default answer": O(log N) per update, O(log N) top-K via `ZREVRANGE`. Perfect for 100M users in memory (few GB) on shards; ranking by equal-score = lexicographic tie-break or encoded ts. Replicated + recommended del kept.
+2. **Relational table with index** — insert/update on `(score)` with index; `ORDER BY score DESC LIMIT 100` uses index; rank of user = `COUNT(*) WHERE score > mine`. Simple but O(N) rank query at scale; fine for small.
+3. **Bucketized counting arrays** (score-distribution + prefixes) — much wildcards O(1) count and "rank" queries via prefix sums over ~1M score buckets; top-K needs a stored top list; O(1) approximations.
+
+For "top-K + rank + neighbors" at 50M players and bursts, the **Redis Sorted Set + partition by region** is the standard, pragmatic answer; mention the alternatives and trade loss of exactness.
+
+## Data model
+- `scores(region, user_id, score, ts)` — source of truth.
+- Redis ZSET `lb:{region}` → member=user_id, score=composite (score+ts tie-break).
+- Per-season key rotation; no history in hot set.
+
+## API design
+```http
+GET /leaderboard?region=..&top=100            -> [{user, score, rank}]
+GET /rank/{userId}?region=..                  -> { rank, score, above, below }
+GET /neighbors/{userId}?n=10&region=..        -> { above:[], below:[] }
+POST /score { userId, region, delta }         # idempotent upsert
+```
+
+## High-level design
+```
+Client → API/gateway → score update → leaderboard service:
+   - ZADD key:region score user_id (atomic)
+   - evict-old-season via rotate key (alpha), keep aggregates
+Read API:
+   GET /leaderboard?region=NA&top=100 -> ZREVRANGE withscores
+   GET /rank/{user} -> ZSCORE->ZREVRANK (rank lookup clustered)
+   GET /neighbors/:user?n=10 -> ZRANGEBYSCORE around rank
+Caching: top-K page cached few sec; rank-cache per-user TTL; shard by region
+```
+**Partitioning:** by region key; further strategy "score-bucket replicas" if hot.
+
+## Detailed design
+- **Updates:** idempotent `ZADD` (idempotent by score); batch within a client-server interval; tie-break = `score * 100 + (MAXTS - ts)` encodes freshness.
+- **Consistency:** eventual OK (apply last-write-wins). On a node fail → replicas; ZSET of an authoritative shard.
+- **Scale-out of ZSETs:** cluster by region or by hash if single global; read replicas to serve top-K.
+- **Cold reads:** hot leaderboard cached; staleness 1-5s.
+- **Monitoring**: leaderboard build lag, update qps, memory.
+
+## Bottlenecks & follow-ups
+- "Ties / same score ordering?" → deterministic tie-break using integer-encoded score+ts; or `bm:score:ts` composite key.
+- "Both top-K AND rank needed?" → sorted set covers both; bucket approach better when only counts needed.
+- "Update storm on event (kill)?." → aggregate updates every few sec per simulated action (b). — write coalescing.
+- "100M within one server?" → Redis Cluster (shard key), region shards.
+
+## How to say it in the interview
+> "I'd store the global score map as a Redis sorted set, sharded by region, with O(log N) updates and O(log N) top-K reads. Ties disambiguated by packing timestamp into a composite score, and the page of results cached. Rank/neighbor queries are ZREVRANK/ZRANGEBYSCORE on the same structure. It is eventually consistent and I rotate the key at season boundaries."
+## Diagram
+`diagrams/leaderboard.excalidraw`
+
+# Case Study: Distributed Job Scheduler
+
+## What is it?
+Run millions of recurring jobs, dependencies between them, and scheduled/triggered pipelines across a cluster (cron, Airflow/Dagster-style orchestration, retry, resource allocation). Also the home of "distributed leader election" (only one master at a time).
+
+## How to approach
+1. Clarify: job types (stateless tasks vs long-running pods, business tasks), trigger styles (cron, dependencies, event), SLA (missed run acceptable?), checkpointing/resumability, fanout scale.
+2. Two subsystems to draw: **a scheduler (the dispatch brain)** and **executors (where work runs)**, with a durable **state store** between them.
+3. Emphasize "at-least-once execution + idempotent workers" (see Idempotency) — jobs that cannot be duplicated need a lease/fencing.
+
+## Requirements
+- (F) Register cron/depends-on/on-event jobs; run 100k jobs/day; retry policies; priority; concurrency limits per job/queue; DAG prevention of cycles; stop/pause.
+- (N) exactly-once *scheduling intent* (each trigger fires once), at-least-once execution with idempotency, p99 runway under bursts, scheduler survives node loss.
+- (E) SLA tracking, backfill, windowed catch-up "CatchUp", reruns, kill/cancel, dynamic resource.
+
+## Estimation
+```
+100k jobs/day, 40% in a peak hour → ~30 jobs/s avg; peaks ~300/s of scheduling events
+Total executions at-some-fine: 100k attempts/day with retry multiplier
+Executor fleet ephemeral: container per task; metadata DB holds jobs+runs, tens of GB
+```
+
+## Data model
+- `jobs(job_id, def, schedule_cron, owner, priority)` — definitions.
+- `runs(run_id, job_id, scheduled_at, status, lease_token, executor)` — execution state.
+- `dependencies` adjacency; `triggers` for event kinds.
+
+## API design
+```http
+POST /jobs { fn, schedule, retries }          # create cron/dag
+POST /triggers { job_id, payload }           # event-triggered run
+GET  /runs?job_id=&status=&after=            # run history
+POST /runs/{id}/kill  PATCH /runs/{id}/retry
+```
+
+## High-level design (architecture)
+```
+[Job API + definitions DB (worker-pool stateless)]
+   → Scheduler (leader-elected, one active leader within consensus, e.g., etcd/ZK-leader)
+   → sees due tasks (poll time-indexed runs) -> dispatch to executor manager
+   → Executors run tasks (container/pod), report state via heartbeats
+   → State store (RDBMS or blob task state) persists runs + assignment + retries
+   → Event bus (job completes -> schedule children / rerun as needed)
+Leader election: the scheduler is NOT duplicated; only one contributes dispatch — prevents double-trigger
+```
+
+## Detailed design
+- **Reliability of the trigger**: the "run" row inserted transactionally (DB unique key job+run-at) ensures at-most-once dispatch from scheduler; executor claims a run with a lease (heartbeat) — the crime-watch key that both guarantees in-progress visibility and fenced executors (Generation).
+- **Catch-up/backfills:** windowed schedule: scheduler snapshots time windows and evaluates "missed parts" — post-hoc backfill creates and runs run instances.
+- **Dependencies/DAG:** runs resolved by graph (rdbms adjacency), topo order scheduling; only run child when parent succeeded; failure policy configurable.
+- **Priorities/concurrency:** per-queue quotas, one more conductor runs higher tiers; competing-queue binpacking.
+- **Missed/exception:** exponential backoff + DLQ per type; crash of executor → lease expiry → requeue (safe because jobs idempotent).
+- **Fairness:** epochs/weighted queues (k8s-like), prioritize SLA-critical + fairness between teams.
+
+## Bottlenecks & follow-ups
+- "Two masters (split brain)?" → single-leader via Raft; elections elements — the "leader-elected" part is the crux. Fencing token required for idempotency.
+- "Worker crashes mid-long-task?" → lease renewal; if killed, another Q worker picks up (at-least-once), task must be idempotent or checkpointed inside.
+- "DAGs of thousands nodes?" → partition graph processing; topo batch per minute.
+- "Peak at midnight (all daily jobs)?" → jittered start scheduler offset, burst capacity / queue.
+
+## How to say it in the interview
+> "Jobs are defined in the metadata store; one elected leader schedules from a due-set (leased expires), dispatching to a fleet of executors that report heartbeats and run each task with a lease. Because the scheduler is single-leader (Raft/etcd), we avoid double-trigger; individual runs are at-least-once with idempotent tasks and checkpoints for long jobs — if an executor dies, the lease expires and it resumes. Events notify dependents, DAGs resolve topo-order, and a DLQ catches permanent failures."
+## Diagram
+`diagrams/job-scheduler.excalidraw`
+
+# Case Study: Object Storage (S3)
+
+## What is it?
+An infinitely scalable "bucket of blobs" with keys (prefix/name), byte-range reads, 11-nines durability, used by CDNs, backups, media. The interview tests **how to store a huge number of small/large blobs with cheap durability and read performance**.
+
+## How to approach
+1. Clarify: total data & object size distribution (media, logs, backups), access pattern (mostly write once/read), required semantics (strong consistency on writes?), retention.
+2. Decompose: **an object = metadata (key→locations) + content-addressed blobs in a file/datastore-agnostic layer**, with availability via replication.
+3. Draw: write path (upload / multipart), durability (erasure/replication), read path (GET streaming).
+
+## Requirements
+- (F) PUT/GET/DELETE/LIST by key; range reads; multipart upload; optional versioning/copy; presigned URLs; delete-after-TTL.
+- (N) Durability (no data loss), strong read-after-write per user, sub-second p99 reads, infinite scale, multi-region.
+- (E) Lifecycle transitions (hot→archive), server-side encryption, event notifications on writes.
+
+## Estimation
+```
+10 PB data, avg object 1 MB → 10^10 objects; metadata rows small (key, size, refs)
+Hot reads 1M QPS reads, writes feeds ~10k/s; storage slab 100 GB disks; drive loss cheap
+Replication: 3-11 nine durability via erasure codes (e.g., 12+4) or 3x replication
+Multiplexed infrastructure: metadata DB (sharded by 2-char prefix), + blob store
+```
+
+## Data model
+- `object_meta(object_key, owner, size, version, blob_refs)` — one row per object/version.
+- `blobs(blob_id, hash, size, node_set)` — content-addressed chunks on data nodes.
+- `buckets(name, policy, region)`.
+
+## API design
+```http
+PUT    /b/{bucket}/{key}      (single PUT or multipart)
+GET    /b/{bucket}/{key}          -> stream body (Range support)
+HEAD/RANGE via metadata first then blob read
+DELETE /b/{bucket}/{key}
+```
+- Strong consistency: read-your-writes after the metadata commit.
+
+## High-level design (storage layout)
+```
+Client -> [API/gateway (auth, bucket routing)] 
+      -> [metadata layer: partition map key-prefix → shard; DB (Postgres/Cassandra-like)]
+      -> [blob store: chunk-manager; large object = ordered content-addressed chunks on data nodes]
+      -> durability: sync to N peers (erasure code) ; background scrub + repair
+Read path: GET key -> metadata give blob locations -> data node(s) stream chunks (byte-range OK)
+```
+- A good pattern: an 'object' to blobs at 'storage nodes' (consistent sizing), plus a **metatdata writes every object** for the index registry per partition.
+- **Tiering**: hot (SSD/data nodes) → warm (HDD) → archive (long tape/local store).
+
+## Detailed design
+- **Data path durability**: write-append to a "log" of a *write-ahead* node + replicate to N Ack quorum (like HDFS or Cassandra): durability = quorum; choose consistency level.
+- **Content addressing** — identical content stored once (dedupe across keys/versions when the hash matches); a copy is metadata-only.
+- **Metadata scale**: shard the key space by prefix; each shard is a leader+replicas; **LIST/prefix fast** via prefix index.
+- **Multipart upload**: splitter client chunks EACH ≤ 5GB ≤ 10000 parts; server assembles by index; upload_id-idempotent. Resume = re-upload missing parts only.
+- **Range read**: retrieve the blob parts in order; stream; optional prefetch.
+- **Versioning**: metadata rows append history; delete = tombstone; expiry GC job scans for unreferenced blobs (garbage collection requires care to never delete live content).
+- **Consistency**: strong read-after-write per bucket (redis cache invalidation) by atomic commit of object→ version in metadata then data nodes; multi-AZ.
+
+## Bottlenecks & follow-ups
+- "Many tiny files (e.g., 1M small icons)?" → consolidate: blob-embedd small payload into chunk groups (store 100 tiny blobs inside one), metadata lists.
+- "Hot key (viral image)?" → use CDN in front; origin may shard hot keys.
+- "Consistency during downtime?" → leader metadata replica; last-writer-wins for version.
+- "Cost vs durability?" → erasure coding (12+4) over 3x replication; tiers.
+
+## How to say it in the interview
+> "An object has two parts: a small metadata row (key→holder of chunks) and the content chunked into a blob store. Writes go to a logging layer, acked and replicated for durability; large uploads use multipart idempotent assembly. The object list is sharded by key-prefix, so single-key GET/RANGE/LIST run in a tiny shard. Strong read-after-write is achieved by the metadata commit path; expiry GC cleanly removes unreferenced versions; CDN/edge offloads the hot part."
+## Diagram
+`diagrams/object-storage.excalidraw`
+
+# Case Study: Ad Serving System
+
+## What it is
+Serve the right ad to the right user/ad domain within an auction run in milliseconds, track impressions/clicks to payers, subject to budgets, targeting, reserve/real-time bidding.
+
+## How to approach
+All ads follow the **auction archetype**: given request → (1) recall eligible ads (targeting filters), (2) price/AUCGet, (3) rank (relevancy + auction metrics), (4) serve + log; then **reporting/journey** behind.
+1. Clarify: search vs social vs display; real-time bidding (RTB) vs direct; who pays (CPM/CPC); your KPI (revenue vs relevance).
+2. Stress the **two sides**: the serving path (fast, real-time auction) and the ingestion/reporting path (batch/stream).
+
+## Requirements
+- (F) Accept ad request (context: user, page, keywords); filter eligible ads; compute auction; return chosen ad + price; click/track event; support budget pacing & frequency capping.
+- (N) Auction decision < 100ms at 10k-100k QPS; consistent eligibility; audit of spend; no overspend of daily budget.
+- (E) RTB integration, holdout/A-B, anti-ad-fraud filtering, sensitive-category policy.
+
+## Estimation (a plausible "big" shop)
+```
+Page requests 50k QPS; ads shown ~10% → 5k auctions/serve per sec
+Ads catalog 1B active ads; each filtered by campaign targeting (region, device, keywords)
+Event logs 100B impressions + clicks/day → few TB/day into reports (druid, bigquery)
+Unit: each auction touches < 100 candidates (filtered) before ranking
+```
+
+## Data model
+- `campaigns(id, advertiser, budget_cents, pacing, targets[])`
+- `creatives(id, campaign_id, media, labels/notes)`
+- Targeting inverted index (keyword/geo/device -> campaign-list)
+- `events: impressions/clicks/auctions` -> Kafka for reporting.
+
+## API design
+```http
+POST /adserver/auction { context }          -> { ad, price, creative }  (or 204 no match)
+POST /events/track { kind: impression|click, auctionId, userId }
+POST /campaigns { budget, filters, bid }
+```
+
+## High-level design
+```
+Real-time path:
+Client -> edge/LB -> [Adservice gateway] -> auction service
+   -> reel candidates (campaign index by targeting keys: geo, keywords, device) 
+   -> fetch budget/status (Redis budget/status list) + ad creative metadata
+   -> score rank (relevancy) x bid; run auction (eCPM = bid x predicted CTR, GSP pricing)
+   -> win → build response (creative) → emit bid + track events (Kafka)
+Reporting path: Kafka -> batch/stream warehouse (impressions, clicks, conversions) → dashboards, ROI
+External path: RTB exchange bridge; optional reserve/priority deal floors
+```
+
+## Detailed design
+- **Targeting index:** campaign targeting inverted index (keyword→campaigns, geo→campaigns); the request does an overfetch → intersect → prune by budget/policy → ranked.
+- **Budget pacing:** each campaign's daily budget; a **pacing controller** decides "spend now or wait" (smoothen spend across day); enforce via Redis countdown + tolerant under-run; block at budget=0.
+- **Frequency capping:** per-user counts in in-memory Redis mantissa+TTL; don't show the same creative to a user too many times.
+- **Auction & pricing:** second-price won with min-bid; multiple players merges tie by bid then rank breakdown from ML (CTR model) + campaign bid → eCPM. Safety: no negative CTR.
+- **Reliability:** if scoring model cache-misses → fallback category CTR; budget check for default approve within 5% of budget to keep latency; circuit breaker on ML/Redis; sampling for reporting loss allowed.
+- **Fraud/latency**: request-level dedupe (not counting a second click), ip/hdc filtering; opinion.
+- **Logging**: unified event format; partition by ts; replay for reconc.
+
+## Bottlenecks & follow-ups
+- "Latency at 100ms for the whole auction?" → cache budgets; candidates; scoring fast path (mostly rules + lightest model), heavy ML off-critical.
+- "Daily budget races (two requests spent it)" → Redis INCR/expire atomically, return no-ad when counter exceeds.
+- "A/B and budget pacing" → the same auction with different models/channels.
+- "Privacy / GDPR" → consent gating, aggregated reporting, no raw PII in logs.
+
+## How to say it in the interview
+> "Every request runs a real-time auction: filter the campaign targeting index to a few hundred, fetch budget/frequency state from Redis, compute a relevance score — light model or cached CTR — and use second-price logic, debouncing the winner and money against the daily pacing budget. The decision log fans out to Kafka for impressions/clicks and a reporting pipeline, while RTB and payers get sampled, idempotent events. I keep budget checks atomic in Redis and add circuit breakers on the scoring model."
+## Diagram
+`diagrams/ads-system.excalidraw`
+
 # Appendix: A Full Mock Interview Run-Through (URL Shortener)
 
 A condensed 25-minute simulation to show *how* a real answer sounds. Read it out loud, then grade yourself with the rubric in `# How to Answer a System Design Interview`.
@@ -7275,6 +7893,34 @@ All diagrams in this course are Excalidraw files in the `diagrams/` folder. To v
 | 35 | Uber | `diagrams/uber.excalidraw` |
 | 36 | Federation | `diagrams/federated-database.excalidraw` |
 | 37 | ESB | `diagrams/enterprise-service-bus.excalidraw` |
+| 38 | Back-of-the-envelope estimation | `diagrams/back-of-the-envelope.excalidraw` |
+| 39 | Unique ID generation (Snowflake) | `diagrams/unique-id.excalidraw` |
+| 40 | Bloom filters (probabilistic) | `diagrams/bloom-filter.excalidraw` |
+| 41 | Consensus / leader election / distributed locks | `diagrams/leader-election.excalidraw`, `diagrams/distributed-consensus.excalidraw` |
+| 42 | Data pipelines (batch & stream) | `diagrams/pipelines.excalidraw` |
+| 43 | Multi-region deployment | `diagrams/multi-region.excalidraw` |
+| 44 | Notification system | `diagrams/notification-service.excalidraw` |
+| 45 | Web crawler | `diagrams/crawler.excalidraw` |
+| 46 | Search autocomplete | `diagrams/autocomplete.excalidraw` |
+| 47 | Dropbox / file sync | `diagrams/dropbox.excalidraw` |
+| 48 | Geohash & quadtree | `diagrams/geohash-quadtree.excalidraw` |
+| 49 | Ticket booking | `diagrams/ticketing.excalidraw` |
+| 50 | Payment flow | `diagrams/payment-flow.excalidraw` |
+| 51 | Metrics / monitoring | `diagrams/monitoring.excalidraw` |
+| 52 | Instagram / photo feed | `diagrams/instagram.excalidraw` |
+| 53 | Search engine | `diagrams/search-engine.excalidraw` |
+| 54 | Distributed cache | `diagrams/distributed-cache.excalidraw`, `diagrams/caching.excalidraw` |
+| 55 | TLS / mTLS | `diagrams/tls-mtls.excalidraw` |
+| 56 | ML system design (offline+online) | `diagrams/ml-system-design.excalidraw` |
+| 57 | Recommendation system | `diagrams/recommendation-system.excalidraw` |
+| 58 | RAG / LLM system | `diagrams/rag-system.excalidraw` |
+| 59 | Feature store | `diagrams/feature-store.excalidraw` |
+| 60 | Video conferencing (WebRTC SFU) | `diagrams/webrtc-sfu.excalidraw` |
+| 61 | Leaderboard / Top-K | `diagrams/leaderboard.excalidraw` |
+| 62 | Job scheduler / DAG | `diagrams/job-scheduler.excalidraw` |
+| 63 | Object storage (S3) | `diagrams/object-storage.excalidraw` |
+| 64 | Ad serving / auction | `diagrams/ads-system.excalidraw` |
+
 
 To extend the gallery: export any new diagram to `diagrams/<topic>.excalidraw` and add a row here.
 
