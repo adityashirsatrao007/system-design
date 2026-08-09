@@ -6,7 +6,7 @@ Redistribution, republishing, or commercial use is not permitted (see
 
 A comprehensive, complete guide to system design concepts, architecture patterns, and interview preparation for top MNCs and FAANG companies — the complete study vault.
 
-_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 23 fully-worked case studies (28 total), an AI/ML & modern-systems chapter (recommendation, RAG/LLM, feature store, WebRTC, leaderboard, job scheduler, object storage, ads), a formulas & drills reference, an interview-day cheat-sheet, and 72+ Excalidraw diagrams._
+_Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpratapsingh/system-design), extended with advanced building blocks, 38 fully-worked case studies, an AI/ML & modern-systems chapter (recommendation, RAG/LLM, feature store, WebRTC, leaderboard, job scheduler, object storage, ads), a formulas & drills reference, an interview-day cheat-sheet, and 85+ Excalidraw diagrams._
 
 > **Goal**: Master system design fundamentals and ace technical interviews at top tech companies — from basic networking to designing systems at Google/Amazon/Netflix scale, including AI/ML and modern-era interview topics.
 
@@ -129,6 +129,8 @@ _Based on [Karan Pratap Singh's System Design Course](https://github.com/karanpr
   - [Case Study: Payment / Digital Wallet & UPI](#case-study-payment-digital-wallet-upi)
   - [Case Study: E-Commerce Platform (Amazon / Shopify-style)](#case-study-e-commerce-platform-amazon-shopify-style)
   - [Case Study: CI / CD Pipeline](#case-study-ci-cd-pipeline)
+  - [Case Study: Pastebin (Snippet / Code Sharing)](#case-study-pastebin-snippet-code-sharing)
+  - [Case Study: Video Sharing Feed + Stories](#case-study-video-sharing-feed-stories)
 - **Chapter VIII (AI/ML & Modern Systems)**
   - [AI/ML Systems Design Foundations](#aiml-systems-design-foundations)
   - [Case Study: Recommendation System (Netflix)](#case-study-recommendation-system-netflix)
@@ -7976,6 +7978,133 @@ GET  /flags/:name   (feature flag service)
 ## Diagram
 `diagrams/ci-cd.excalidraw`.
 
+# Case Study: Pastebin (Snippet / Code Sharing)
+
+## What is it?
+A service where users paste text/code and get a short URL to share it, optionally with expiration, language highlighting, and (optionally) a "secret" bin. It is the **URL shortener plus object storage** family — read-mostly, way more reads than writes, plus some write bursts at sharing time.
+
+## How to approach
+1. Scope the two classic questions: does the pasted content live in a **database row** (most pastes are < memory) or an **object store** (huge files, pastebin-pro)? Default: small pastes → DB-backed with cache; large → S3.
+2. It's a **keyed lookup system**: the short key is the pasted share URL. Best to reuse the URL Shortener design (base62 key) and add paste-specific pieces (TTL, raw view, syntax highlight, expiry cleanup).
+3. Emphasize the read:write ratio (~50:1 to 100:1), which justifies cache in front.
+
+## Requirements
+- (F) Paste text/code, get a short URL (e.g., `/AbCdEf`); view raw or highlight; optional password / burn-after-read.
+- (F) Expiration: default 30 days, up to 1 year, or "once".
+- (N) Reads dominate writes; global read latency; durable; prevent enumeration (unguessable keys).
+- (E) Language detection + highlighting, export, abuse filtering (huge/private pastes).
+
+## Estimation
+- 100k pastes/day, avg 2-4 KB text; lifetime instead ~ large: 30-day window retention. Reads ~10M/day. That's tiny: ~0.4 MB/s writes worst-case; storage dominated by raw + highlight takes a few TB over months even at 100k/day.
+
+## Data model
+```
+paste: (key, content_raw [CLOB], lang, expiry_ts, owner_optional, created_at)
+key: base62-encoded id (≈8 chars → 62^8 ≈ 2e14 keys")
+options: once -> row with read_count + delete-after-read
+```
+For huge pastes: key → object store URL → fetch + stream; keep metadata in DB.
+
+## API design
+```
+POST /api/pastes    { content, lang?, expire?, private? } -> GET /pastes/{key}
+GET  /pastes/:key              (rendered HTML)
+GET  /pastes/:key/raw          (plain text)
+DELETE /pastes/:key (owner)
+```
+Cache reads with Cache-Control; `raw` returns text/plain.
+
+## High-level design
+```
+[User] -> [LB] -> [Paste API svc]
+        -> cache (Redis) [key -> content]
+        -> DB (Postgres: paste row)   (+ optional S3 for > size)
+        -> cleanup worker (expiry scan, Cascade Cron loop)
+```
+Read path: cache hit (fast, common) → miss reads DB → populate cache.
+
+## Detailed design
+- **Key gen:** base62 random 8-char or counter-based; check collision, retry a few, rare collision acceptable at 2e14 space. Precompute/idempotent on post (avoid dup rows).
+- **Expiry/TTL:** worker scans `created_at + expire < now` in batches and deletes in batches; in-memory cache TTL mirrors the row TTL (LRU).
+- **Highlighting:** do it at write time (store rendered HTML) or on read; cached with content so read path is cheap.
+- **Big pastes:** content above a threshold (~1-2 MB) → object store; DB holds metadata + storage URL (reuse Object Storage case).
+- **Security:** rate-limiter on the POST endpoint (spam), abuse filter on size; key unguessable; private paste = random URL only (adv: no auth needed).
+
+## Bottlenecks & follow-ups
+- "Hot paste going viral?" → cache + CDN cache control; single-handed keyed row; abuse limits.
+- "Expiry worker not precise?" → TTL job scans index; acceptable drift; "once"-read uses a `deleted` flag.
+- "Big upload slow?" → direct-to-S3 with pre-signed URLs; DB only references.
+
+## How to say it in the interview (script)
+> "It's a URL shortener plus a content store. Small pastes live as a row in Postgres with a base62 key, large ones go to object storage with the URL in the index. The key random-enough to be unguessable, and I expire rows with a cleanup worker. Reads are cached in Redis with CDN-level caching for very viral pastes, so the service is basically a lookup. Rate limit the create path to stop spam; that solves the whole abuse surface."
+
+## Diagram
+`diagrams/url-shortener.excalidraw` (+ reuse `diagrams/object-storage.excalidraw` for the large-blob path).
+
+# Case Study: Video Sharing Feed + Stories
+
+## What is it?
+A media feed where users post short videos and ephemeral "stories" (auto-delete after 24h), friends see them in a scrollable feed, and stories show in a top bar. Think Instagram Stories / Snapchat.
+
+## How to approach
+1. It's the **Photo App (Instagram)** case plus two deltas: **video processing** (transcode + CDN) and **stories** (TTL-driven content + a "seen" feature).
+2. Feed = the standard **fan-out on write/read** choice; stories = short-lived with low durability needs (still need the record: who saw, count).
+3. Emphasize the media path (upload → object store → transcode → CDN) because short-video stresses throughput.
+
+## Requirements
+- (F) Post video/photo to own timeline; followers see it in a pull feed; stories visible to followers 24 hours then gone.
+- (F) Video playback on mobile (adaptive quality, resume), reactions, seen-status on stories.
+- (N) Upload of 1-20 MB videos smooth; playback start < 1 s via CDN; read-heavy feed (100x writes); stories delete after expiry.
+- (E) Stickers/caption overlays, notifications for views, per-user privacy.
+
+## Estimation
+- 10M DAU; 1M posts/day, avg video 5 MB → ~80 TB new media/month; CDN is essential. Reads: feed = 10s of requests during a session; feed QPS millions peaks. Stories: ~20% of users post a story in 24h; viewed 5× each.
+
+## Data model
+```
+post: (id, user_id, media_urls[], caption, created_at, media_kind)
+story: (id, user_id, media_url, created_at, expires_at=created+24h, viewers[])
+feed_cache: (user_id, list of post_id)  — materialized per read or on-write fanout
+media: (id, user_id, object_key, transcodes{orig,720p,360p}, thumb_keys, ts)
+```
+
+## API design
+```
+POST /posts { media, caption }          -> { post_id }
+POST /stories { media }                 -> { story_id }
+GET  /feed/:userId?cursor=&limit=       (timeline)
+GET  /stories/:userId?cursor=           -> unexpired story list for that user
+POST /stories/:id/seen { viewer }
+Deterministic cursor (created_at) for infinite scroll.
+```
+
+## High-level design
+```
+[App] -> [API gateway] -> [Post/Story svc]
+  -> [Object store (media upload)] -> [Transcode svc (async queue)] -> [CDN]
+  -> [Feed svc] -> [timeline cache (Redis)]  (fan-out by user)
+  -> [Metadata DB]
+Stories: write story row + expire worker; viewer set in Redis + DB.
+```
+
+## Detailed design
+- **Upload pipeline:** client → pre-signed URL → object store → event → transcode (async queue, per resolution); mark ready when thumbnails done → post row.
+- **Feed fan-out:** on write: push to follower timeline caches (Instagram style, "a big account" goes to the pull (read) path). Small writes → fanout list into per-user Redis lists; then the pull path reads those.
+- **Stories:** row with expires_at + Redis TTL; feed merges "friends who posted a story in last 24h"; expiry deletes media from CDN/obj store just by TTL; viewers list is a first-class counter (saw X) in Redis + persisted.
+- **View tracking:** store viewer row (story_id,user_id,ts) dedup; capped PRIV for "seen" only; analytics for "views in first hour".
+- **CDN:** media URLs stable + signed; invalidation on expiry; private users scope at read.
+
+## Bottlenecks & follow-ups
+- "Big profile (celebrity has 50M followers)?" → their posts skip fan-out: feed pulls celebrity posts via a separate "celeb timeline" merge, never fan-out-Writes.
+- "Stories load == cold read spike?" → precompute the 24h story list per friend, cache; story content in CDN, only seen-status is DB.
+- "Video max csize / resolution?" → transcode max 1080p, ABR for slow phones.
+
+## How to say it in the interview
+> "I split it into the media pipeline and the feed. Uploads go to object storage via pre-signed URLs, then an async transcoder produces thumbnails and several resolutions that CDN-servers with stable URLs. Feeds are the Instagram choice: small creators fan out their posts to followers' caches, celebrities skip fan-out and merge in on read. Stories are entries with a 24-hour TTL, their media lives in the CDN, and I persist only viewer logs. That covers the always-on pull + very hot-story spikes."
+
+## Diagram
+`diagrams/instagram.excalidraw` (media/feed) + `diagrams/object-storage.excalidraw` (upload path).
+
 # AI/ML Systems Design Foundations
 
 > **Why this matters (2026):** Many FAANG and MNC interviews (Google, Meta, Amazon, Microsoft, OpenAI, Uber, Netflix, fintech) now include at least one **AI/generative system design** round — recommenders, RAG/LLM pipelines, feature stores, search ranking, or vertical deployments (ads, risk, health curve). This chapter gives the vocabulary; the case studies that follow apply it.
@@ -9144,8 +9273,8 @@ Every classic system design question you will meet in FAANG / top-MNC interviews
 | 29 | Design a Live Streaming Chat | Medium | Twitch, YouTube Live | [Case Study: Live Streaming Chat](#case-study-live-streaming-chat-real-time-polls-twitchyoutube) |
 | 30 | Design a Digital Wallet / UPI | Hard | Google Pay, PhonePe, Amazon | [Case Study: Payment / Digital Wallet](#case-study-payment-digital-wallet-upi) |
 | 31 | Design an E-Commerce Platform | Hard | Amazon, Shopify, eBay | [Case Study: E-Commerce Platform](#case-study-e-commerce-platform-amazon-shopify-style) |
-| 32 | Design a Pastebin | Easy | Amazon, Google | Practice (reuse URL Shortener + Dropbox pieces) |
-| 33 | Design a Video Sharing feed + stories | Medium | Meta | Practice (reuse Instagram) |
+| 32 | Design a Pastebin | Easy | Amazon, Google | [Case Study: Pastebin](#case-study-pastebin-snippet-code-sharing) |
+| 33 | Design a Video Sharing feed + stories | Medium | Meta | [Case Study: Video Sharing](#case-study-video-sharing-feed-stories) |
 
 ## Practice on your own (same skeleton)
 
@@ -9262,6 +9391,8 @@ All diagrams in this course are Excalidraw files in the `diagrams/` folder. To v
 | 77 | Digital wallet / UPI | `diagrams/wallet.excalidraw` |
 | 78 | E-commerce platform | `diagrams/ecommerce.excalidraw` |
 | 79 | CI/CD pipeline | `diagrams/ci-cd.excalidraw` |
+| 80 | Pastebin / code sharing | `diagrams/url-shortener.excalidraw` (TLD approach) + object storage |
+| 81 | Video sharing feed + stories | `diagrams/instagram.excalidraw` (feed fan-out) + object storage |
 
 
 To extend the gallery: export any new diagram to `diagrams/<topic>.excalidraw` and add a row here.
@@ -9384,7 +9515,7 @@ Use this repeatable structure for **every** system design question:
 | Design a Notification System | Push/SMS/Email, Message Queue, Priority, Dedup | Amazon, Apple, Meta | [Case Study](#case-study-notification-system) |
 | Design a Web Crawler | BFS/DFS, URL Frontier, Politeness, Dedup | Google, Bing, Amazon | [Case Study](#case-study-web-crawler) |
 | Design a Search Autocomplete | Trie, Prefix Matching, Ranking, Caching | Google, Amazon, Netflix | [Case Study](#case-study-search-autocomplete) |
-| Design a Pastebin | Object Storage, Hashing, TTL, Cache | Amazon, Google | Practice (reuse URL Shortener + Dropbox) |
+| Design a Pastebin | Object Storage, Hashing, TTL, Cache | Amazon, Google | [Case Study](#case-study-pastebin-snippet-code-sharing) |
 
 ### Intermediate (L5/E4 Level)
 | Question | Key Concepts | Companies | Solved at |
